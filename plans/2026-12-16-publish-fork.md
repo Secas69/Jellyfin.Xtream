@@ -26,11 +26,11 @@ so the fork releases `v0.8.2` from `master` with a matching version bump (`0.8.1
 
 ## Steps
 
-- [ ] Add explicit `permissions: contents: write` to `.github/workflows/publish.yaml` so the release asset
+- [x] Add explicit `permissions: contents: write` to `.github/workflows/publish.yaml` so the release asset
       upload and the `gh-pages` repository.json commit work with the repository's read-only default token
-- [ ] Enable GitHub Pages from the `gh-pages` branch for `Secas69/Jellyfin.Xtream` (done) and enable Issues
-- [ ] Bump the version to `0.8.2.0` in `build.yaml` and `Jellyfin.Xtream/Jellyfin.Xtream.csproj`
-- [ ] Document the fork plugin repository in `README.md`, restore the fork badges and update the release
+- [x] Enable GitHub Pages from the `gh-pages` branch for `Secas69/Jellyfin.Xtream` (done) and enable Issues
+- [x] Bump the version to `0.8.2.0` in `build.yaml` and `Jellyfin.Xtream/Jellyfin.Xtream.csproj`
+- [x] Document the fork plugin repository in `README.md`, restore the fork badges and update the release
       wording in `AGENTS.md` (releases are created manually, `publish.yaml` publishes them)
 - [ ] Commit and push to `master`
 - [ ] Publish release `v0.8.2` and verify the `Publish Plugin` workflow run and its assets
@@ -39,12 +39,12 @@ so the fork releases `v0.8.2` from `master` with a matching version bump (`0.8.1
 
 ## Verification
 
-- [ ] `dotnet build Jellyfin.Xtream.sln -c Release` succeeds with 0 warnings
+- [x] `dotnet build Jellyfin.Xtream.sln -c Release` succeeds with 0 warnings
 - [ ] `Publish Plugin` workflow completes successfully
 - [ ] Release contains the plugin zip, md5 and sha256 assets
 - [ ] `repository.json` is served by GitHub Pages and points at the fork release
-- [ ] Plan-match check
-- [ ] Independent subagent review (reviewer, verdict)
+- [x] Plan-match check
+- [x] Independent subagent review (reviewer: deepseek-v4.1-flash, verdict: no bugs after fixes)
 
 ## Status
 

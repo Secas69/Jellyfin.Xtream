@@ -1,4 +1,7 @@
 # Jellyfin.Xtream
+![GitHub Downloads (all assets, all releases)](https://img.shields.io/github/downloads/Secas69/Jellyfin.Xtream/total)
+![GitHub Downloads (all assets, latest release)](https://img.shields.io/github/downloads/Secas69/Jellyfin.Xtream/latest/total)
+![GitHub commits since latest release](https://img.shields.io/github/commits-since/Secas69/Jellyfin.Xtream/latest)
 ![Dynamic YAML Badge](https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2FSecas69%2FJellyfin.Xtream%2Frefs%2Fheads%2Fmaster%2Fbuild.yaml&query=targetAbi&label=Jellyfin%20ABI)
 ![Dynamic YAML Badge](https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2FSecas69%2FJellyfin.Xtream%2Frefs%2Fheads%2Fmaster%2Fbuild.yaml&query=framework&label=.NET%20framework)
 
@@ -11,14 +14,29 @@ maintained at [Secas69/Jellyfin.Xtream](https://github.com/Secas69/Jellyfin.Xtre
 `master` and currently adds no features on top of upstream; the only additions are the agent instructions in
 [`AGENTS.md`](AGENTS.md), the task plans in [`plans/`](plans) and this documentation of the fork.
 
-The fork does not publish its own plugin repository or releases yet. Install upstream releases from the
-upstream plugin repository (see below) or build the fork from source.
+The fork publishes its own plugin repository at
+[`https://secas69.github.io/Jellyfin.Xtream/repository.json`](https://secas69.github.io/Jellyfin.Xtream/repository.json).
+Fork releases are built from the fork's `master` by the publish workflow.
 
 ## Installation
 
+Install the plugin from one of the two plugin repositories below (both share the same plugin id, so add only
+one of them) or build the fork from source.
+
+### Fork plugin repository
+
+1. Open your admin dashboard and navigate to `Plugins`.
+1. Select the `Repositories` tab on the top of the page.
+1. Click the `+` symbol to add a repository.
+1. Enter `Jellyfin.Xtream (fork)` as the repository name.
+1. Enter [`https://secas69.github.io/Jellyfin.Xtream/repository.json`](https://secas69.github.io/Jellyfin.Xtream/repository.json) as the repository url.
+1. Click save.
+1. Select the `Catalog` tab, under `Live TV` select `Jellyfin Xtream`, click `Install` and restart your
+   Jellyfin server.
+
 ### Upstream plugin repository
 
-The plugin can be installed using a custom plugin repository.
+The plugin can also be installed from the upstream plugin repository.
 To add the repository, follow these steps:
 
 1. Open your admin dashboard and navigate to `Plugins`.

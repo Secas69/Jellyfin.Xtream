@@ -88,8 +88,13 @@ anything. An explicit instruction from the user overrides these rules; everythin
   and must stay unchanged.
 - Version, `targetAbi`, `framework` and the Jellyfin package versions (`Jellyfin.Controller`,
   `Jellyfin.Model`) must stay consistent between `build.yaml` and `Jellyfin.Xtream/Jellyfin.Xtream.csproj`.
-  Releases and version bumps are handled by the upstream release/changelog workflow; do not bump the
-  version or create releases without an explicit user request.
+  Version bumps are not automated (the changelog workflow keeps its inert upstream template config) and
+  releases are created manually; do not bump the version or create releases without an explicit user request.
+  A release tag uses the version from `build.yaml` and the csproj (e.g. `v0.8.2` for `0.8.2.0`). Publishing
+  a release (`.github/workflows/publish.yaml`) uploads the release assets and regenerates `repository.json`
+  on the `gh-pages` branch, which is served by GitHub Pages at
+  https://secas69.github.io/Jellyfin.Xtream/repository.json; it requires GitHub Pages enabled from
+  `gh-pages` and the workflow `contents: write` permission.
 - Do not add NuGet dependencies casually; prefer the standard library and the existing packages
   (`Jellyfin.Controller`, `Jellyfin.Model`, `Newtonsoft.Json`). Any new dependency must be compatible with
   GPL-3.0.
