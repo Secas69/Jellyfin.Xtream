@@ -32,8 +32,11 @@ so the fork releases `v0.8.2` from `master` with a matching version bump (`0.8.1
 - [x] Bump the version to `0.8.2.0` in `build.yaml` and `Jellyfin.Xtream/Jellyfin.Xtream.csproj`
 - [x] Document the fork plugin repository in `README.md`, restore the fork badges and update the release
       wording in `AGENTS.md` (releases are created manually, `publish.yaml` publishes them)
-- [ ] Commit and push to `master`
-- [ ] Publish release `v0.8.2` and verify the `Publish Plugin` workflow run and its assets
+- [x] Commit and push to `master`
+- [ ] Fix `.github/workflows/publish.yaml`: GitHub delivers the `published` activity type for releases (and
+      draft promotions) via API/UI; the `released` trigger never fired for release `v0.8.2` (verified in the
+      repository events: only `published`). Switch the trigger to `published` and skip prereleases
+- [ ] Re-create the fork release `v0.8.2` and verify the `Publish Plugin` workflow run and its assets
 - [ ] Verify `https://secas69.github.io/Jellyfin.Xtream/repository.json` serves the fork release with a
       matching checksum
 
@@ -43,7 +46,7 @@ so the fork releases `v0.8.2` from `master` with a matching version bump (`0.8.1
 - [ ] `Publish Plugin` workflow completes successfully
 - [ ] Release contains the plugin zip, md5 and sha256 assets
 - [ ] `repository.json` is served by GitHub Pages and points at the fork release
-- [x] Plan-match check
+- [ ] Plan-match check
 - [x] Independent subagent review (reviewer: deepseek-v4.1-flash, verdict: no bugs after fixes)
 
 ## Status
