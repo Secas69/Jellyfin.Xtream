@@ -88,8 +88,12 @@ anything. An explicit instruction from the user overrides these rules; everythin
   and must stay unchanged.
 - Version, `targetAbi`, `framework` and the Jellyfin package versions (`Jellyfin.Controller`,
   `Jellyfin.Model`) must stay consistent between `build.yaml` and `Jellyfin.Xtream/Jellyfin.Xtream.csproj`.
-  Version bumps are not automated (the changelog workflow keeps its inert upstream template config) and
-  releases are created manually; do not bump the version or create releases without an explicit user request.
+  Every change that lands on `master` bumps the version automatically: increment the third component by one
+  (for example `0.8.2.0` -> `0.8.3.0`) in `build.yaml` (`version`) and in
+  `Jellyfin.Xtream/Jellyfin.Xtream.csproj` (`AssemblyVersion` and `FileVersion`) in the same commit, and add
+  the change to the `changelog` block in `build.yaml`. Bumps of the first or second component (for example
+  `0.8.x` -> `0.9.0.0` or `1.0.0.0`) are not automatic and need an explicit user request. Releases are
+  still created manually; do not create a release without an explicit user request.
   A release tag uses the version from `build.yaml` and the csproj (e.g. `v0.8.2` for `0.8.2.0`). Publishing
   a release (`.github/workflows/publish.yaml`) uploads the release assets and regenerates `repository.json`
   on the `gh-pages` branch, which is served by GitHub Pages at
