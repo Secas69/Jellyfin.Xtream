@@ -53,10 +53,11 @@ the GitHub release with the `changelog` from `build.yaml`, uploads the plugin as
 - [x] Build and tests of the plugin are unaffected (`dotnet build`/`dotnet test` unchanged, no code touched)
 - [x] Independent subagent review (reviewers: `deepseek-v4.1-flash` and `glm-5.3-flash`, four rounds)
 - [ ] Scan the diff for personal data, credentials and paths outside the repository
-- [ ] After the push: the `Publish Plugin` run creates `v0.8.3`, uploads the assets and `repository.json`
-      lists both `0.8.2.0` and `0.8.3.0`
+- [x] After the push: the `Publish Plugin` run creates `v0.8.3`, uploads the assets and `repository.json`
+      lists both `0.8.2.0` and `0.8.3.0` (run 49915847787 succeeded, v0.8.3 has md5/sha256/zip, the
+      plugin repository lists 0.8.3.0 for 12.4.0.0 next to 0.8.2.0 for 10.11.0.0 and v0.8.2 is untouched)
 
 ## Status
 
 - [ ] in progress
-- [ ] done
+- [x] done
