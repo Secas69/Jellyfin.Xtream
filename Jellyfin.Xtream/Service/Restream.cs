@@ -99,6 +99,27 @@ public class Restream : ILiveStream, IDirectStreamProvider, IDisposable
     /// <inheritdoc />
     public string UniqueId { get; init; }
 
+    /// <summary>
+    /// Reduces a stream url to scheme, host and port, so it can be logged without credentials.
+    /// </summary>
+    /// <param name="url">The url to redact.</param>
+    /// <returns>The redacted url, or null when the url has no absolute form.</returns>
+    internal static string? RedactUrl(string? url)
+    {
+        if (string.IsNullOrEmpty(url) || !Uri.TryCreate(url, UriKind.Absolute, out Uri? uri))
+        {
+            return null;
+        }
+
+        // Provider stream urls carry the credentials in their path, query or userinfo; keep the host only.
+        UriBuilder builder = new UriBuilder(uri)
+        {
+            UserName = string.Empty,
+            Password = string.Empty,
+        };
+        return builder.Uri.GetLeftPart(UriPartial.Authority);
+    }
+
     /// <inheritdoc />
     public async Task Open(CancellationToken openCancellationToken)
     {
@@ -115,12 +136,15 @@ public class Restream : ILiveStream, IDirectStreamProvider, IDisposable
         HttpResponseMessage response = await _httpClientFactory.CreateClient(NamedClient.Default)
             .GetAsync(_url, HttpCompletionOption.ResponseHeadersRead, openCancellationToken)
             .ConfigureAwait(true);
-        _logger.LogDebug("Stream for channel {ChannelId} using url {Url}", channelId, _url);
+        _logger.LogDebug("Stream for channel {ChannelId} using url {Url}", channelId, RedactUrl(_url));
 
         // Handle a manual redirect in the case of a HTTPS to HTTP downgrade.
         if (_redirects.Contains(response.StatusCode))
         {
-            _logger.LogDebug("Stream for channel {ChannelId} redirected to url {Url}", channelId, response.Headers.Location);
+            _logger.LogDebug(
+                "Stream for channel {ChannelId} redirected to url {Url}",
+                channelId,
+                response.Headers.Location is null ? null : RedactUrl(response.Headers.Location.ToString()));
             response = await _httpClientFactory.CreateClient(NamedClient.Default)
                 .GetAsync(response.Headers.Location, HttpCompletionOption.ResponseHeadersRead, openCancellationToken)
                 .ConfigureAwait(true);

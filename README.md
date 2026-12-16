@@ -57,22 +57,25 @@ To install or update the plugin, follow these steps:
 
 ### Building from source (fork)
 
-1. Install the .NET 9 SDK (`9.0.x`).
+1. Install the .NET 10 SDK (`10.0.x`).
 2. Build the plugin in release configuration: `dotnet build Jellyfin.Xtream.sln -c Release`
 3. Create a plugin folder in your Jellyfin data directory, for example `plugins/Jellyfin.Xtream`.
-4. Copy `Jellyfin.Xtream/bin/Release/net9.0/Jellyfin.Xtream.dll` into that folder.
+4. Copy `Jellyfin.Xtream/bin/Release/net10.0/Jellyfin.Xtream.dll` into that folder.
 5. Restart your Jellyfin server to load the plugin.
+
+The fork targets Jellyfin 12.4 (`targetAbi` `12.4.0.0`, `net10.0`).
 
 ## Configuration
 
 The plugin requires connection information for an [Xtream-compatible API](https://xtream-ui.org/api-xtreamui-xtreamcode/).
 The following credentials should be set correctly in the `Credentials` plugin configuration tab on the admin dashboard.
 
-| Property | Description                                                                               |
-| -------- | ----------------------------------------------------------------------------------------- |
-| Base URL | The URL of the API endpoint excluding the trailing slash, including protocol (http/https) |
-| Username | The username used to authenticate to the API                                              |
-| Password | The password used to authenticate to the API                                              |
+| Property        | Description                                                                                |
+| --------------- | ------------------------------------------------------------------------------------------ |
+| Base URL        | The URL of the API endpoint excluding the trailing slash, including protocol (http/https) |
+| Username        | The username used to authenticate to the API                                               |
+| Password        | The password used to authenticate to the API                                               |
+| Request timeout | How long to wait for Xtream API responses before timing out, in seconds (10-300, default 90) |
 
 ### Live TV
 
@@ -81,6 +84,9 @@ The following credentials should be set correctly in the `Credentials` plugin co
 1. Click `Save` on the bottom of the page.
 1. Open the `TV Overrides` configuration tab.
 1. Modify the channel numbers, names, and icons if desired.
+1. Use the `EPG shift` hours/minutes fields when a channel's guide times are off by a fixed amount (for example
+   `-1` hour). The shift moves the channel's guide and catch-up times and leaves the provider's own catch-up
+   request untouched; an empty or `0` value keeps the times as reported.
 1. Click `Save` on the bottom of the page.
 
 ### Video On-Demand

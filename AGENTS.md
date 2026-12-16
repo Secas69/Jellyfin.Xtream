@@ -103,13 +103,14 @@ anything. An explicit instruction from the user overrides these rules; everythin
 
 ## Tests, lint and build
 
-- Build: `dotnet build Jellyfin.Xtream.sln` (.NET 9, SDK 9.0.x, target `net9.0`). `TreatWarningsAsErrors`
-  is enabled and analyzers run with `AnalysisMode=AllEnabledByDefault` (plus StyleCop.Analyzers,
-  SerilogAnalyzer, SmartAnalyzers.MultithreadingAnalyzer and the `jellyfin.ruleset` overrides), so a clean
-  build with zero warnings is the minimum bar.
-- The repository has no unit test project. If tests are added, run `dotnet test Jellyfin.Xtream.sln`.
-- CI is `.github/workflows/build.yaml` (dotnet 9.0.x, `dotnet-target: net9.0`) and `.github/workflows/test.yaml`
-  (dotnet 9.0.x), both calling the reusable `jellyfin/jellyfin-meta-plugins` workflows on pushes and pull
+- Build: `dotnet build Jellyfin.Xtream.sln` (.NET 10, SDK 10.0.x, target `net10.0`, Jellyfin packages
+  `12.4.0`). `TreatWarningsAsErrors` is enabled and analyzers run with `AnalysisMode=AllEnabledByDefault`
+  (plus StyleCop.Analyzers, SerilogAnalyzer, SmartAnalyzers.MultithreadingAnalyzer and the
+  `jellyfin.ruleset` overrides), so a clean build with zero warnings is the minimum bar.
+- Tests: `dotnet test Jellyfin.Xtream.sln` runs the xUnit project `Jellyfin.Xtream.Tests` (target `net10.0`,
+  `IsPublishable=false` so the test assembly stays out of the release artifact).
+- CI is `.github/workflows/build.yaml` (dotnet 10.0.x, `dotnet-target: net10.0`) and `.github/workflows/test.yaml`
+  (dotnet 10.0.x), both calling the reusable `jellyfin/jellyfin-meta-plugins` workflows on pushes and pull
   requests to `master`; both skip pushes and pull requests that only touch `**/*.md`.
   `.github/workflows/scan-codeql.yaml` runs CodeQL on every push and pull request, and
   `.github/workflows/changelog.yaml` runs on pushes to `master` to maintain release drafts.
@@ -120,7 +121,7 @@ anything. An explicit instruction from the user overrides these rules; everythin
 
 ## Code and commit style
 
-- C# / .NET 9 with nullable enabled, file-scoped namespaces, 4-space indentation, formatting rules in
+- C# / .NET 10 with nullable enabled, file-scoped namespaces, 4-space indentation, formatting rules in
   `.editorconfig`. YAML and XML use 2-space indentation. Web assets in `Configuration/Web/` follow the
   existing 2-space style and line endings of the surrounding files.
 - Follow the analyzer rules in `jellyfin.ruleset` and `.editorconfig`; keep XML documentation comments

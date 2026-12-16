@@ -111,7 +111,7 @@ const createCategoryRow = (wrapper, category, loadItems) => {
   }
 
   td = document.createElement('td');
-  td.innerHTML = category.Name;
+  td.textContent = category.Name;
   tr.appendChild(td);
 
   td = document.createElement('td');
@@ -151,14 +151,27 @@ const createCategoryRow = (wrapper, category, loadItems) => {
   return tr;
 };
 
+const deduplicateCategories = (categories) => {
+  const seen = new Set();
+  return categories.filter((cat) => {
+    if (seen.has(cat.Id)) {
+      return false;
+    }
+    seen.add(cat.Id);
+    return true;
+  });
+};
+
 const populateCategoriesTable = (table, loadConfig, loadCategories, loadItems) => {
   Dashboard.showLoadingMsg();
+  table.innerHTML = '';
   const fetchConfig = loadConfig();
   const fetchCategories = loadCategories();
 
   return Promise.all([fetchConfig, fetchCategories])
     .then(([config, categories]) => {
       const data = config;
+      categories = deduplicateCategories(categories);
       for (let i = 0; i < categories.length; ++i) {
         const category = categories[i];
         const wrapper = {
@@ -174,6 +187,96 @@ const populateCategoriesTable = (table, loadConfig, loadCategories, loadItems) =
       return data;
     });
 }
+
+const categoryMatches = (name, query) => {
+  const q = (query ?? '').trim().toLowerCase();
+  if (!q) return true;
+  return String(name ?? '').toLowerCase().includes(q);
+};
+
+// live === [] means "all channels in this category".
+const isFullySelected = (live) => Array.isArray(live) && live.length === 0;
+
+const nextBulkAction = (lives) => {
+  if (lives.length > 0 && lives.every(isFullySelected)) return 'deselect';
+  return 'select';
+};
+
+const visibleCategoryRows = (table) =>
+  [...table.querySelectorAll('tr[data-category-id]')]
+    .filter((row) => row.style.display !== 'none');
+
+const categoryLive = (data, id) => {
+  if (Object.prototype.hasOwnProperty.call(data, id)) return data[id];
+  const numericId = Number(id);
+  if (!Number.isNaN(numericId) && Object.prototype.hasOwnProperty.call(data, numericId)) {
+    return data[numericId];
+  }
+  return undefined;
+};
+
+const applyFilter = (filterInput, table) => {
+  if (!filterInput || !table) return;
+  const query = filterInput.value;
+  table.querySelectorAll('tr[data-category-id]').forEach((row) => {
+    const nameCell = row.querySelector('td:nth-child(2)');
+    const name = nameCell ? nameCell.innerText : '';
+    row.style.display = categoryMatches(name, query) ? '' : 'none';
+  });
+};
+
+const applyBulk = (table, action) => {
+  visibleCategoryRows(table).forEach((row) => {
+    const checkbox = row.querySelector('td:first-child > input[type="checkbox"]');
+    if (!checkbox) return;
+    checkbox.checked = action === 'select';
+    checkbox.indeterminate = false;
+    checkbox.dispatchEvent(new Event('change'));
+  });
+};
+
+const refreshBulkButton = (button, table, data) => {
+  if (!button || !table) return;
+  const lives = visibleCategoryRows(table).map((row) => categoryLive(data, row.dataset.categoryId));
+  const action = nextBulkAction(lives);
+  button.dataset.action = action;
+  const label = button.querySelector('span');
+  if (label) {
+    label.innerText = action === 'deselect' ? 'Deselect all' : 'Select all';
+  }
+};
+
+// viewshow fires on every visit; assigning the handlers replaces the previous ones.
+const bindSelectionToolbar = (view, table, data) => {
+  const filterInput = view.querySelector('#CategoryFilter');
+  const bulk = view.querySelector('#BulkSelect');
+  const sync = () => refreshBulkButton(bulk, table, data);
+  if (filterInput) {
+    filterInput.oninput = () => {
+      applyFilter(filterInput, table);
+      sync();
+    };
+    // Enter in the filter field must not submit the configuration form.
+    filterInput.onkeydown = (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        return false;
+      }
+      return true;
+    };
+    filterInput.value = '';
+    filterInput.oninput();
+  }
+  if (bulk) {
+    bulk.onclick = () => {
+      applyBulk(table, bulk.dataset.action || 'select');
+      sync();
+    };
+  }
+  // Keep the button label in sync when a single category checkbox changes.
+  table.onchange = sync;
+  sync();
+};
 
 const fetchJson = (url) => ApiClient.fetch({
   dataType: 'json',
@@ -222,5 +325,9 @@ export default {
   filter,
   pluginConfig,
   populateCategoriesTable,
+  applyFilter,
+  applyBulk,
+  refreshBulkButton,
+  bindSelectionToolbar,
   setTabs,
 }

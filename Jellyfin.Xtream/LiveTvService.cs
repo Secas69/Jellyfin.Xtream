@@ -69,7 +69,8 @@ public class LiveTvService(IServerApplicationHost appHost, IHttpClientFactory ht
             });
         }
 
-        return items;
+        // GetLiveStreams already dedupes by stream id; this guards the ids Jellyfin saves (upstream #242).
+        return GuideDeduplication.DistinctChannels(items, logger);
     }
 
     /// <inheritdoc />
@@ -130,7 +131,16 @@ public class LiveTvService(IServerApplicationHost appHost, IHttpClientFactory ht
     /// <inheritdoc />
     public Task<MediaSourceInfo> GetChannelStream(string channelId, string streamId, CancellationToken cancellationToken)
     {
-        throw new NotImplementedException();
+        Guid guid = Guid.Parse(channelId);
+        StreamService.FromGuid(guid, out int prefix, out int channel, out int _, out int _);
+        if (prefix != StreamService.LiveTvPrefix)
+        {
+            throw new ArgumentException("Unsupported channel");
+        }
+
+        Plugin plugin = Plugin.Instance;
+        MediaSourceInfo mediaSource = plugin.StreamService.GetMediaSourceInfo(StreamType.Live, channel);
+        return Task.FromResult(mediaSource);
     }
 
     /// <inheritdoc />
@@ -163,7 +173,14 @@ public class LiveTvService(IServerApplicationHost appHost, IHttpClientFactory ht
             throw new ArgumentException("Unsupported channel");
         }
 
-        string key = $"xtream-epg-{channelId}";
+        Plugin plugin = Plugin.Instance;
+        TimeSpan shift = EpgShift.GetEpgShift(plugin.Configuration.LiveTvOverrides, streamId);
+        string key = string.Format(
+            CultureInfo.InvariantCulture,
+            "xtream-epg-{0}-{1}-{2}",
+            channelId,
+            (int)shift.TotalMinutes,
+            plugin.DataVersion);
         ICollection<ProgramInfo>? items = null;
         if (memoryCache.TryGetValue(key, out ICollection<ProgramInfo>? o))
         {
@@ -171,24 +188,22 @@ public class LiveTvService(IServerApplicationHost appHost, IHttpClientFactory ht
         }
         else
         {
-            items = new List<ProgramInfo>();
-            Plugin plugin = Plugin.Instance;
+            List<ProgramInfo> listings = [];
+            EpgListings epgs = await xtreamClient.GetEpgInfoAsync(plugin.Creds, streamId, cancellationToken).ConfigureAwait(false);
+            foreach (EpgInfo epg in epgs.Listings)
             {
-                EpgListings epgs = await xtreamClient.GetEpgInfoAsync(plugin.Creds, streamId, cancellationToken).ConfigureAwait(false);
-                foreach (EpgInfo epg in epgs.Listings)
+                listings.Add(new()
                 {
-                    items.Add(new()
-                    {
-                        Id = StreamService.ToGuid(StreamService.EpgPrefix, streamId, epg.Id, 0).ToString(),
-                        ChannelId = channelId,
-                        StartDate = epg.Start,
-                        EndDate = epg.End,
-                        Name = epg.Title,
-                        Overview = epg.Description,
-                    });
-                }
+                    Id = StreamService.ToGuid(StreamService.EpgPrefix, streamId, epg.Id, 0).ToString(),
+                    ChannelId = channelId,
+                    StartDate = epg.Start,
+                    EndDate = epg.End,
+                    Name = epg.Title,
+                    Overview = epg.Description,
+                });
             }
 
+            items = GuideDeduplication.DistinctPrograms(EpgShift.Apply(listings, shift), streamId, logger).ToList();
             memoryCache.Set(key, items, DateTimeOffset.Now.AddMinutes(10));
         }
 

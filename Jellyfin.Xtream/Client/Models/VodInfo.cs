@@ -14,6 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using System;
+using System.Collections.Generic;
 using Newtonsoft.Json;
 
 #pragma warning disable CS1591
@@ -36,6 +37,7 @@ public class VodInfo
     [JsonProperty("rating")]
     public decimal? Rating { get; set; }
 
+    [JsonConverter(typeof(SafeDateTimeConverter))]
     [JsonProperty("releasedate")]
     public DateTime? ReleaseDate { get; set; }
 
@@ -53,6 +55,8 @@ public class VodInfo
     public VideoInfo? Video { get; set; }
 
     [JsonProperty("audio")]
-    [JsonConverter(typeof(OnlyObjectConverter<AudioInfo>))]
-    public AudioInfo? Audio { get; set; }
+    [JsonConverter(typeof(SingularToListConverter<AudioInfo>))]
+#pragma warning disable CA2227 // Setter is required for JSON deserialization
+    public ICollection<AudioInfo>? Audio { get; set; }
+#pragma warning restore CA2227
 }

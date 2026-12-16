@@ -13,6 +13,7 @@ export default function (view) {
       view.querySelector('#BaseUrl').value = config.BaseUrl;
       view.querySelector('#Username').value = config.Username;
       view.querySelector('#Password').value = config.Password;
+      view.querySelector('#RequestTimeout').value = config.RequestTimeout ?? 90;
       view.querySelector('#UserAgent').value = config.UserAgent;
       Dashboard.hideLoadingMsg();
     });
@@ -46,18 +47,21 @@ export default function (view) {
     };
     reloadStatus();
 
-    view.querySelector('#UserAgentFromBrowser').addEventListener('click', (e) => {
+    // viewshow fires on every visit; assigning replaces the previous handlers.
+    view.querySelector('#UserAgentFromBrowser').onclick = (e) => {
       e.preventDefault();
       view.querySelector('#UserAgent').value = navigator.userAgent;
-    });
+    };
 
-    view.querySelector('#XtreamCredentialsForm').addEventListener('submit', (e) => {
+    view.querySelector('#XtreamCredentialsForm').onsubmit = (e) => {
       Dashboard.showLoadingMsg();
 
       ApiClient.getPluginConfiguration(pluginId).then((config) => {
         config.BaseUrl = view.querySelector('#BaseUrl').value;
         config.Username = view.querySelector('#Username').value;
         config.Password = view.querySelector('#Password').value;
+        const requestTimeout = parseInt(view.querySelector('#RequestTimeout').value, 10);
+        config.RequestTimeout = Number.isNaN(requestTimeout) ? 90 : Math.min(300, Math.max(10, requestTimeout));
         config.UserAgent = view.querySelector('#UserAgent').value;
         ApiClient.updatePluginConfiguration(pluginId, config).then((result) => {
           reloadStatus();
@@ -67,6 +71,6 @@ export default function (view) {
 
       e.preventDefault();
       return false;
-    });
+    };
   }));
 }

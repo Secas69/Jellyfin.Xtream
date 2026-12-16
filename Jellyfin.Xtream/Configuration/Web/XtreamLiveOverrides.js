@@ -39,6 +39,48 @@ export default function (view) {
     td.appendChild(image);
     tr.appendChild(td);
 
+    // Per-channel guide time shift (upstream #217), stored as EpgShiftMinutes.
+    td = document.createElement('td');
+    const shiftTotal = overrides.EpgShiftMinutes ?? 0;
+    const shiftHours = document.createElement('input');
+    shiftHours.type = 'number';
+    shiftHours.setAttribute('is', 'emby-input');
+    shiftHours.min = '-24';
+    shiftHours.max = '24';
+    shiftHours.step = '1';
+    shiftHours.placeholder = 'h';
+    shiftHours.title = 'Guide shift, hours (negative = earlier)';
+    shiftHours.value = shiftTotal ? Math.trunc(shiftTotal / 60) : '';
+    const shiftMinutes = document.createElement('input');
+    shiftMinutes.type = 'number';
+    shiftMinutes.setAttribute('is', 'emby-input');
+    shiftMinutes.min = '-59';
+    shiftMinutes.max = '59';
+    shiftMinutes.step = '1';
+    shiftMinutes.placeholder = 'min';
+    shiftMinutes.title = 'Guide shift, minutes';
+    shiftMinutes.value = shiftTotal % 60 ? shiftTotal % 60 : '';
+    const updateShift = () => {
+      const hours = parseInt(shiftHours.value, 10) || 0;
+      const minutes = parseInt(shiftMinutes.value, 10) || 0;
+      // The sign of the hours applies to the minutes too: -1 h 30 min means -90 minutes.
+      const raw = hours !== 0 ? hours * 60 + Math.sign(hours) * Math.abs(minutes) : minutes;
+      const total = Math.max(-1440, Math.min(1440, raw));
+      if (total) {
+        overrides.EpgShiftMinutes = total;
+      } else {
+        delete overrides.EpgShiftMinutes;
+      }
+      // Show the normalized value so the fields match what is stored.
+      shiftHours.value = total ? Math.trunc(total / 60) : '';
+      shiftMinutes.value = total % 60 ? total % 60 : '';
+    };
+    shiftHours.onchange = updateShift;
+    shiftMinutes.onchange = updateShift;
+    td.appendChild(shiftHours);
+    td.appendChild(shiftMinutes);
+    tr.appendChild(td);
+
     return tr;
   };
 
@@ -53,6 +95,7 @@ export default function (view) {
 
     const getConfig = ApiClient.getPluginConfiguration(pluginId);
     const table = view.querySelector('#LiveChannels');
+    table.innerHTML = '';
     Dashboard.showLoadingMsg();
     Promise.all([
       getConfig.then((config) => config.LiveTvOverrides),
@@ -65,7 +108,8 @@ export default function (view) {
       }
       Dashboard.hideLoadingMsg();
 
-      view.querySelector('#XtreamLiveOverridesForm').addEventListener('submit', (e) => {
+      // viewshow fires on every visit; assigning replaces the previous handler.
+      view.querySelector('#XtreamLiveOverridesForm').onsubmit = (e) => {
         Dashboard.showLoadingMsg();
 
         ApiClient.getPluginConfiguration(pluginId).then((config) => {
@@ -80,7 +124,7 @@ export default function (view) {
 
         e.preventDefault();
         return false;
-      });
+      };
     });
   }));
 }

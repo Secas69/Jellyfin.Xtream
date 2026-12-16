@@ -34,4 +34,10 @@ public class ChannelOverrides
     /// Gets or sets the url of the channel logo.
     /// </summary>
     public string? LogoUrl { get; set; }
+
+    /// <summary>
+    /// Gets or sets the guide time shift for this channel in minutes (negative moves programmes earlier).
+    /// Null or 0 leaves the times unchanged.
+    /// </summary>
+    public int? EpgShiftMinutes { get; set; }
 }
