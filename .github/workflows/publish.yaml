@@ -3,7 +3,7 @@ name: "🚀 Publish Plugin"
 on:
   release:
     types:
-      - released
+      - published
   workflow_dispatch:
 
 permissions:
@@ -11,11 +11,13 @@ permissions:
 
 jobs:
   build:
+    if: ${{ !github.event.release.prerelease }}
     uses: jellyfin/jellyfin-meta-plugins/.github/workflows/build.yaml@master
     with:
       dotnet-version: "9.0.*"
       dotnet-target: "net9.0"
   upload:
+    if: ${{ !github.event.release.prerelease }}
     runs-on: ubuntu-latest
     needs:
       - build
@@ -37,6 +39,7 @@ jobs:
           upload_url: ${{ github.event.release.upload_url }}
           asset_path: ./*
   generate:
+    if: ${{ !github.event.release.prerelease }}
     runs-on: ubuntu-latest
     needs:
       - upload
