@@ -1,13 +1,22 @@
 # Jellyfin.Xtream
-![GitHub Downloads (all assets, all releases)](https://img.shields.io/github/downloads/Kevinjil/Jellyfin.Xtream/total)
-![GitHub Downloads (all assets, latest release)](https://img.shields.io/github/downloads/Kevinjil/Jellyfin.Xtream/latest/total)
-![GitHub commits since latest release](https://img.shields.io/github/commits-since/Kevinjil/Jellyfin.Xtream/latest)
-![Dynamic YAML Badge](https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2FKevinjil%2FJellyfin.Xtream%2Frefs%2Fheads%2Fmaster%2Fbuild.yaml&query=targetAbi&label=Jellyfin%20ABI)
-![Dynamic YAML Badge](https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2FKevinjil%2FJellyfin.Xtream%2Frefs%2Fheads%2Fmaster%2Fbuild.yaml&query=framework&label=.NET%20framework)
+![Dynamic YAML Badge](https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2FSecas69%2FJellyfin.Xtream%2Frefs%2Fheads%2Fmaster%2Fbuild.yaml&query=targetAbi&label=Jellyfin%20ABI)
+![Dynamic YAML Badge](https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2FSecas69%2FJellyfin.Xtream%2Frefs%2Fheads%2Fmaster%2Fbuild.yaml&query=framework&label=.NET%20framework)
 
 The Jellyfin.Xtream plugin can be used to integrate the content provided by an [Xtream-compatible API](https://xtream-ui.org/api-xtreamui-xtreamcode/) in your [Jellyfin](https://jellyfin.org/) instance.
 
+## About this fork
+
+This repository is a fork of [Kevinjil/Jellyfin.Xtream](https://github.com/Kevinjil/Jellyfin.Xtream)
+maintained at [Secas69/Jellyfin.Xtream](https://github.com/Secas69/Jellyfin.Xtream). The fork tracks upstream
+`master` and currently adds no features on top of upstream; the only additions are the agent instructions in
+[`AGENTS.md`](AGENTS.md), the task plans in [`plans/`](plans) and this documentation of the fork.
+
+The fork does not publish its own plugin repository or releases yet. Install upstream releases from the
+upstream plugin repository (see below) or build the fork from source.
+
 ## Installation
+
+### Upstream plugin repository
 
 The plugin can be installed using a custom plugin repository.
 To add the repository, follow these steps:
@@ -27,6 +36,14 @@ To install or update the plugin, follow these steps:
 1. (Optional) Select the desired plugin version.
 1. Click `Install`.
 1. Restart your Jellyfin server to complete the installation.
+
+### Building from source (fork)
+
+1. Install the .NET 9 SDK (`9.0.x`).
+2. Build the plugin in release configuration: `dotnet build Jellyfin.Xtream.sln -c Release`
+3. Create a plugin folder in your Jellyfin data directory, for example `plugins/Jellyfin.Xtream`.
+4. Copy `Jellyfin.Xtream/bin/Release/net9.0/Jellyfin.Xtream.dll` into that folder.
+5. Restart your Jellyfin server to load the plugin.
 
 ## Configuration
 
@@ -82,3 +99,8 @@ Make sure you have correctly configured your [Jellyfin networking](https://jelly
 1. Open your admin dashboard and navigate to `Networking`.
 2. Correctly configure your `Published server URIs`.
    For example: `all=https://jellyfin.example.com`
+
+## Issues
+
+Report bugs that come from this fork in the [fork issue tracker](https://github.com/Secas69/Jellyfin.Xtream/issues).
+Bugs that also occur with an upstream release belong in the [upstream issue tracker](https://github.com/Kevinjil/Jellyfin.Xtream/issues).

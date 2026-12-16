@@ -16,22 +16,22 @@ and explains how to install and build the fork.
 
 ## Steps
 
-- [ ] Add a fork notice at the top of `README.md` (upstream, fork repository, current state of the fork)
-- [ ] Point the `build.yaml` badges at `Secas69/Jellyfin.Xtream`; remove the release/download badges because
+- [x] Add a fork notice at the top of `README.md` (upstream, fork repository, current state of the fork)
+- [x] Point the `build.yaml` badges at `Secas69/Jellyfin.Xtream`; remove the release/download badges because
       the fork has no releases yet and those badges would render as broken
-- [ ] Clarify installation: upstream plugin repository for upstream releases, build from source for fork code
-- [ ] Add a "Building from source" section (verified with `dotnet build Jellyfin.Xtream.sln -c Release`,
+- [x] Clarify installation: upstream plugin repository for upstream releases, build from source for fork code
+- [x] Add a "Building from source" section (verified with `dotnet build Jellyfin.Xtream.sln -c Release`,
       output `Jellyfin.Xtream/bin/Release/net9.0/Jellyfin.Xtream.dll`)
-- [ ] Add an issue reporting note (fork issues here, upstream issues upstream)
+- [x] Add an issue reporting note (fork issues here, upstream issues upstream)
 
 ## Verification
 
-- [ ] `dotnet build Jellyfin.Xtream.sln -c Release` succeeds with 0 warnings
-- [ ] Badge URLs and links resolve
-- [ ] Plan-match check
-- [ ] Independent subagent review (reviewer, verdict)
+- [x] `dotnet build Jellyfin.Xtream.sln -c Release` succeeds with 0 warnings
+- [x] Badge URLs and links resolve
+- [x] Plan-match check
+- [x] Independent subagent review (reviewer: deepseek-v4.1-flash, verdict: no bugs)
 
 ## Status
 
 - [ ] in progress
-- [ ] done
+- [x] done
