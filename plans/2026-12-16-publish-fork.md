@@ -10,26 +10,36 @@ The fork publishes its own Jellyfin plugin repository at
 
 ## Scope
 
-- Files/directories: `.github/workflows/publish.yaml`, `README.md`, `AGENTS.md`,
-  `plans/2026-12-16-publish-fork.md`
-- Repository settings: GitHub Pages from the `gh-pages` branch, release `v0.8.1`
-- Out of scope: `changelog.yaml` (inert upstream template config, not needed for a published release),
-  `scan-codeql.yaml`, code changes, version bump in `build.yaml`
+- Files/directories: `.github/workflows/publish.yaml`, `README.md`, `AGENTS.md`, `build.yaml`,
+  `Jellyfin.Xtream/Jellyfin.Xtream.csproj`, `plans/2026-12-16-publish-fork.md`
+- Repository settings: GitHub Pages from the `gh-pages` branch, repository Issues enabled (the README links
+  the fork issue tracker), release `v0.8.2`
+- Out of scope: code changes, `changelog.yaml` (inert upstream template config, not needed for a published
+  release), `scan-codeql.yaml`
+
+## Why a new version instead of v0.8.1
+
+The fork inherited the upstream tag `v0.8.1`, which points at upstream's release-prep commit. For `release`
+events GitHub takes the workflow from the tagged commit, so a `v0.8.1` release would run the old workflow
+without `permissions: contents: write` and would not contain the fork changes. Published tags are not moved,
+so the fork releases `v0.8.2` from `master` with a matching version bump (`0.8.1.0` -> `0.8.2.0`).
 
 ## Steps
 
 - [ ] Add explicit `permissions: contents: write` to `.github/workflows/publish.yaml` so the release asset
       upload and the `gh-pages` repository.json commit work with the repository's read-only default token
-- [ ] Enable GitHub Pages from the `gh-pages` branch for `Secas69/Jellyfin.Xtream`
+- [ ] Enable GitHub Pages from the `gh-pages` branch for `Secas69/Jellyfin.Xtream` (done) and enable Issues
+- [ ] Bump the version to `0.8.2.0` in `build.yaml` and `Jellyfin.Xtream/Jellyfin.Xtream.csproj`
 - [ ] Document the fork plugin repository in `README.md`, restore the fork badges and update the release
-      wording in `AGENTS.md`
+      wording in `AGENTS.md` (releases are created manually, `publish.yaml` publishes them)
 - [ ] Commit and push to `master`
-- [ ] Publish release `v0.8.1` and verify the `Publish Plugin` workflow run and its assets
+- [ ] Publish release `v0.8.2` and verify the `Publish Plugin` workflow run and its assets
 - [ ] Verify `https://secas69.github.io/Jellyfin.Xtream/repository.json` serves the fork release with a
       matching checksum
 
 ## Verification
 
+- [ ] `dotnet build Jellyfin.Xtream.sln -c Release` succeeds with 0 warnings
 - [ ] `Publish Plugin` workflow completes successfully
 - [ ] Release contains the plugin zip, md5 and sha256 assets
 - [ ] `repository.json` is served by GitHub Pages and points at the fork release
