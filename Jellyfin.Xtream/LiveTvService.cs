@@ -14,6 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -43,8 +44,11 @@ namespace Jellyfin.Xtream;
 /// <param name="logger">Instance of the <see cref="ILogger"/> interface.</param>
 /// <param name="memoryCache">Instance of the <see cref="IMemoryCache"/> interface.</param>
 /// <param name="xtreamClient">Instance of the <see cref="IXtreamClient"/> interface.</param>
-public class LiveTvService(IServerApplicationHost appHost, IHttpClientFactory httpClientFactory, ILogger<LiveTvService> logger, IMemoryCache memoryCache, IXtreamClient xtreamClient) : ILiveTvService, ISupportsDirectStreamProvider
+/// <param name="recordingService">Instance of the <see cref="RecordingService"/> class.</param>
+public class LiveTvService(IServerApplicationHost appHost, IHttpClientFactory httpClientFactory, ILogger<LiveTvService> logger, IMemoryCache memoryCache, IXtreamClient xtreamClient, RecordingService recordingService) : ILiveTvService, ISupportsDirectStreamProvider
 {
+    private readonly ConcurrentDictionary<int, string> _channelNames = new();
+
     /// <inheritdoc />
     public string Name => "Xtream Live";
 
@@ -59,6 +63,7 @@ public class LiveTvService(IServerApplicationHost appHost, IHttpClientFactory ht
         foreach (StreamInfo channel in await plugin.StreamService.GetLiveStreamsWithOverrides(cancellationToken).ConfigureAwait(false))
         {
             ParsedName parsed = StreamService.ParseName(channel.Name);
+            _channelNames[channel.StreamId] = parsed.Title;
             items.Add(new ChannelInfo()
             {
                 Id = StreamService.ToGuid(StreamService.LiveTvPrefix, channel.StreamId, 0, 0).ToString(),
@@ -76,19 +81,21 @@ public class LiveTvService(IServerApplicationHost appHost, IHttpClientFactory ht
     /// <inheritdoc />
     public Task CancelTimerAsync(string timerId, CancellationToken cancellationToken)
     {
-        throw new NotImplementedException();
+        recordingService.CancelTimer(timerId);
+        return Task.CompletedTask;
     }
 
     /// <inheritdoc />
     public Task CreateTimerAsync(TimerInfo info, CancellationToken cancellationToken)
     {
-        throw new NotImplementedException();
+        recordingService.CreateTimer(info);
+        return Task.CompletedTask;
     }
 
     /// <inheritdoc />
     public Task<IEnumerable<TimerInfo>> GetTimersAsync(CancellationToken cancellationToken)
     {
-        return Task.FromResult<IEnumerable<TimerInfo>>(new List<TimerInfo>());
+        return Task.FromResult<IEnumerable<TimerInfo>>(recordingService.GetAllTimers());
     }
 
     /// <inheritdoc />
@@ -112,7 +119,8 @@ public class LiveTvService(IServerApplicationHost appHost, IHttpClientFactory ht
     /// <inheritdoc />
     public Task UpdateTimerAsync(TimerInfo updatedTimer, CancellationToken cancellationToken)
     {
-        throw new NotImplementedException();
+        recordingService.UpdateTimer(updatedTimer);
+        return Task.CompletedTask;
     }
 
     /// <inheritdoc />
@@ -147,6 +155,9 @@ public class LiveTvService(IServerApplicationHost appHost, IHttpClientFactory ht
     public Task CloseLiveStream(string id, CancellationToken cancellationToken)
     {
         logger.LogInformation("Closing livestream {ChannelId}", id);
+
+        // The Restream releases its own connection slot on Close/Dispose; do not free the slot of a
+        // restream that may still be running.
         return Task.CompletedTask;
     }
 
@@ -234,11 +245,44 @@ public class LiveTvService(IServerApplicationHost appHost, IHttpClientFactory ht
 
         if (stream == null)
         {
-            stream = new Restream(appHost, httpClientFactory, logger, mediaSourceInfo);
-            await stream.Open(cancellationToken).ConfigureAwait(false);
+            // The startup priming delay trades zap time for a standing buffer that absorbs upstream
+            // reconnect dead-air.
+            TimeSpan priming = TimeSpan.FromSeconds(
+                Math.Clamp(plugin.Configuration.LiveStartupDelaySeconds, 0, 60));
+
+            // Only a new upstream connection counts towards the limit; sharing an existing restream does not.
+            Restream restream = new Restream(
+                appHost,
+                httpClientFactory,
+                logger,
+                mediaSourceInfo,
+                startupPriming: priming,
+                acquireConnection: (uniqueId, ct) => AcquireConnectionAsync(uniqueId, channel, ct));
+            try
+            {
+                await restream.Open(cancellationToken).ConfigureAwait(false);
+            }
+            catch
+            {
+                restream.Dispose();
+                throw;
+            }
+
+            stream = restream;
         }
 
         stream.ConsumerCount++;
+        if (stream is Restream restreamStream)
+        {
+            restreamStream.MarkHandedOut();
+        }
+
         return stream;
+    }
+
+    private Task<IDisposable> AcquireConnectionAsync(string uniqueId, int streamId, CancellationToken cancellationToken)
+    {
+        string name = _channelNames.TryGetValue(streamId, out string? title) ? title : $"channel {streamId}";
+        return StreamConnectionLimiter.AcquireAsync(logger, uniqueId, name, cancellationToken);
     }
 }

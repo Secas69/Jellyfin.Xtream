@@ -14,6 +14,7 @@ export default function (view) {
       view.querySelector('#Username').value = config.Username;
       view.querySelector('#Password').value = config.Password;
       view.querySelector('#RequestTimeout').value = config.RequestTimeout ?? 90;
+      view.querySelector('#MaxConcurrentStreams').value = config.MaxConcurrentStreams ?? 0;
       view.querySelector('#UserAgent').value = config.UserAgent;
       Dashboard.hideLoadingMsg();
     });
@@ -62,6 +63,8 @@ export default function (view) {
         config.Password = view.querySelector('#Password').value;
         const requestTimeout = parseInt(view.querySelector('#RequestTimeout').value, 10);
         config.RequestTimeout = Number.isNaN(requestTimeout) ? 90 : Math.min(300, Math.max(10, requestTimeout));
+        const maxConcurrentStreams = parseInt(view.querySelector('#MaxConcurrentStreams').value, 10);
+        config.MaxConcurrentStreams = Number.isNaN(maxConcurrentStreams) ? 0 : Math.min(1000, Math.max(0, maxConcurrentStreams));
         config.UserAgent = view.querySelector('#UserAgent').value;
         ApiClient.updatePluginConfiguration(pluginId, config).then((result) => {
           reloadStatus();

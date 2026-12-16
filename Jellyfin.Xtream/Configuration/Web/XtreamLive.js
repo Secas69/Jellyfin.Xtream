@@ -10,7 +10,11 @@ export default function (view) {
 
     const getConfig = ApiClient.getPluginConfiguration(pluginId);
     const visible = view.querySelector("#Visible");
-    getConfig.then((config) => visible.checked = config.IsCatchupVisible);
+    const startupDelay = view.querySelector("#LiveStartupDelay");
+    getConfig.then((config) => {
+      visible.checked = config.IsCatchupVisible;
+      startupDelay.value = config.LiveStartupDelaySeconds ?? 0;
+    });
     const table = view.querySelector('#LiveContent');
     Xtream.populateCategoriesTable(
       table,
@@ -25,6 +29,7 @@ export default function (view) {
 
         ApiClient.getPluginConfiguration(pluginId).then((config) => {
           config.IsCatchupVisible = visible.checked;
+          config.LiveStartupDelaySeconds = Math.max(0, Math.min(60, parseInt(startupDelay.value, 10) || 0));
           config.LiveTv = data;
           ApiClient.updatePluginConfiguration(pluginId, config).then((result) => {
             Dashboard.processPluginConfigurationUpdateResult(result);

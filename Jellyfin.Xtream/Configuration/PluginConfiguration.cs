@@ -50,6 +50,13 @@ public class PluginConfiguration : BasePluginConfiguration
     public int RequestTimeout { get; set; } = 90;
 
     /// <summary>
+    /// Gets or sets the maximum number of concurrent upstream streams.
+    /// 0 uses the provider's <c>user_info.max_connections</c> (unlimited when it is unknown); a positive value overrides it.
+    /// Opening a channel that is already streaming shares its connection and does not count again.
+    /// </summary>
+    public int MaxConcurrentStreams { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether the Catch-up channel is visible.
     /// </summary>
     public bool IsCatchupVisible { get; set; }
@@ -88,5 +95,14 @@ public class PluginConfiguration : BasePluginConfiguration
     /// Gets or sets the channel override configuration for Live TV.
     /// </summary>
     public SerializableDictionary<int, ChannelOverrides> LiveTvOverrides { get; set; } = [];
+
+    /// <summary>
+    /// Gets or sets the number of seconds the restream buffer is primed before live playback starts.
+    /// The deliberate delay builds a standing cushion that absorbs the dead-air of upstream
+    /// reconnects (the provider dropping the connection every few tens of seconds under load), at
+    /// the cost of starting — and staying — that many seconds behind the real live edge.
+    /// 0 disables priming.
+    /// </summary>
+    public int LiveStartupDelaySeconds { get; set; }
 }
 #pragma warning restore CA2227

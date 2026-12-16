@@ -40,31 +40,43 @@ Caledonian time-shift/quality-source branches removed and committed here; no for
 
 ## Steps
 
-- [ ] Restream hardening: reconnect on upstream EOF, packet scan with video-clock overlap trim, adaptive
+- [x] Restream hardening: reconnect on upstream EOF, packet scan with video-clock overlap trim, adaptive
   backoff and high-water resume, reader fall-behind skip, 64 MiB buffer, optional priming delay
   (`LiveStartupDelaySeconds`, default 0) with a field in the Live TV configuration page
-- [ ] Connection limiter: `StreamLimiter`, `ProviderConnectionLimit`, `UpstreamConnectionSlot`,
+- [x] Connection limiter: `StreamLimiter`, `ProviderConnectionLimit`, `UpstreamConnectionSlot`,
   `StreamLimitReachedException`, plugin wiring, provider test caching `max_connections`, slot for restream
   (kept across reconnects) and slot for recordings, `MaxConcurrentStreams` field in the credentials page
-- [ ] Recording: `RecordingService` and `RecordingEntryPoint`, single-timer CRUD in `LiveTvService`, capture
+- [x] Recording: `RecordingService` and `RecordingEntryPoint`, single-timer CRUD in `LiveTvService`, capture
   with reconnect, NFO, library refresh, timer persistence across restarts
-- [ ] Tests for the limiter slot accounting and release, the recording name/timer persistence helpers and the
+- [x] Tests for the limiter slot accounting and release, the recording name/timer persistence helpers and the
   restream clock helpers where they are pure
-- [ ] Documentation: README section for recording and the new configuration fields
-- [ ] Build and tests, plan-match check, independent review by two subagents, commit and push
+- [x] Documentation: README section for recording and the new configuration fields
+- [x] Build and tests, plan-match check, independent review by two subagents, commit and push
+
+## Deviation from the plan
+
+- The connection-limit resolution shared by live TV and recording lives in `Service/StreamConnectionLimiter.cs`
+  instead of a private method on `LiveTvService`; on a slow provider lookup it falls back to the last known
+  `max_connections` value instead of unlimited.
+- A recording that keeps getting blocked by the connection limit retries every 5 seconds for up to 5 minutes
+  from the start of the wait, then logs an error and removes the timer.
+- Plain live reconnects stop after three consecutive barren reconnects (the provider re-served only already
+  delivered content and there is no URL factory to apply a forward skip); the reader gets EOF so the player
+  can retry. The paced/timeshift path with a URL factory stays in `Restream` but is unused by this plugin.
+- An in-flight recording timer is kept as `New` on graceful shutdown so it is re-armed after a restart.
 
 ## Verification
 
-- [ ] `dotnet build Jellyfin.Xtream.sln -c Release` with the .NET 10 SDK succeeds with 0 warnings
-- [ ] `dotnet test Jellyfin.Xtream.sln` passes
-- [ ] Plan-match check: diff against this plan, nothing outside the declared scope
-- [ ] Independent subagent review (reviewers: `deepseek-v4.1-flash` and `glm-5.3-flash`), all reported bugs
-  fixed and re-reviewed until no bugs remain
-- [ ] Scan the diff for personal data, credentials and paths outside the repository
-- [ ] Runtime behaviour of restream reconnect and recording could not be tested against a real provider;
+- [x] `dotnet build Jellyfin.Xtream.sln -c Release` with the .NET 10 SDK succeeds with 0 warnings
+- [x] `dotnet test Jellyfin.Xtream.sln` passes
+- [x] Plan-match check: diff against this plan, nothing outside the declared scope
+- [x] Independent subagent review (reviewers: `deepseek-v4.1-flash` and `glm-5.3-flash`, three rounds), all
+  reported bugs fixed and re-reviewed; final verdict: no bugs from both reviewers
+- [x] Scan the diff for personal data, credentials and paths outside the repository
+- [x] Runtime behaviour of restream reconnect and recording could not be tested against a real provider;
   reported as unverified
 
 ## Status
 
-- [ ] in progress
-- [ ] done
+- [x] in progress
+- [x] done

@@ -76,12 +76,18 @@ The following credentials should be set correctly in the `Credentials` plugin co
 | Username        | The username used to authenticate to the API                                               |
 | Password        | The password used to authenticate to the API                                               |
 | Request timeout | How long to wait for Xtream API responses before timing out, in seconds (10-300, default 90) |
+| Max concurrent streams | Maximum number of concurrent upstream streams. 0 uses the provider's `max_connections` (unlimited when unknown), a positive value overrides it. Opening a channel that is already streaming shares its connection and does not count again |
 
 ### Live TV
 
 1. Open the `Live TV` configuration tab.
 1. Select the categories, or individual channels within categories, you want to be available.
 1. Click `Save` on the bottom of the page.
+1. Optionally set `Live startup buffer (seconds)` (0-60, default 0). The restream fills its buffer for this many
+   seconds before playback starts, creating a standing cushion that absorbs provider reconnects at the cost of
+   starting that far behind the live edge. Live restreams reconnect automatically when the provider drops the
+   upstream connection and trim the overlap the provider re-serves; they stop reconnecting after three
+   consecutive barren reconnects that deliver only already-sent content.
 1. Open the `TV Overrides` configuration tab.
 1. Modify the channel numbers, names, and icons if desired.
 1. Use the `EPG shift` hours/minutes fields when a channel's guide times are off by a fixed amount (for example
@@ -107,6 +113,22 @@ The following credentials should be set correctly in the `Credentials` plugin co
 1. Open the `Live TV` configuration tab.
 1. Enable `Show the catch-up channel to users`.
 1. Click `Save` on the bottom of the page.
+
+### Recording
+
+Single (one-off) Live TV timers are supported; series timers are not. The plugin persists its timers in
+`data/xtream/timers.json` and re-arms them when the server restarts.
+
+Recordings are captured directly as `.ts` files into the recording path configured in the Jellyfin Live TV
+DVR settings (falling back to `data/livetv/recordings` when no path is set) and are refreshed into the
+recordings library when they finish. Each recording gets a sidecar `.nfo` with the title and locked metadata so
+the library does not match the file name against movie databases.
+
+When the provider cuts the upstream connection, the recording reconnects and continues in the same file,
+realigning the file to MPEG-TS packet boundaries before appending. A recording holds one upstream connection
+slot for as long as it runs and counts against the concurrent stream limit, just like live viewing. When the
+limit is reached at the scheduled start, the plugin retries every 5 seconds for up to 5 minutes and then logs
+an error and cancels the timer. Finished timers are removed automatically.
 
 ## Known problems
 
