@@ -1,6 +1,9 @@
 name: "🚀 Publish Plugin"
 
 on:
+  push:
+    branches:
+      - master
   release:
     types:
       - published
@@ -9,40 +12,189 @@ on:
 permissions:
   contents: write
 
+# Serialises publish runs so two versions never regenerate repository.json at
+# the same time. A push that arrives while another run is still pending
+# supersedes that pending run; the newer version contains its commits.
+concurrency:
+  group: publish-plugin
+  cancel-in-progress: false
+
 jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      should_publish: ${{ steps.check.outputs.should_publish }}
+      tag: ${{ steps.version.outputs.tag }}
+      expected_assets: ${{ steps.version.outputs.expected_assets }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Read the release tag from build.yaml
+        id: version
+        run: |
+          set -euo pipefail
+          version=$(ruby -ryaml -e 'puts YAML.load_file("build.yaml")["version"]')
+          # The release tag drops the trailing .0 of a four-part version (0.8.3.0 -> v0.8.3).
+          echo "tag=v${version%.0}" >> "$GITHUB_OUTPUT"
+          # The plugin is published as one archive plus its md5 and sha256 files.
+          echo "expected_assets=3" >> "$GITHUB_OUTPUT"
+      - name: Check whether the release already exists
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+          EXPECTED_ASSETS: ${{ steps.version.outputs.expected_assets }}
+          EVENT_NAME: ${{ github.event_name }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          should_publish=false
+          if [ "$EVENT_NAME" = "release" ]; then
+            if [ "$PRERELEASE" = "true" ]; then
+              echo "Prerelease $TAG, not publishing."
+            elif [ "$RELEASE_TAG" != "$TAG" ]; then
+              echo "Release tag $RELEASE_TAG does not match build.yaml ($TAG), not publishing."
+            else
+              should_publish=true
+            fi
+          elif [ "$REF" != "refs/heads/master" ]; then
+            echo "Ref $REF is not master, not publishing."
+          else
+            set +e
+            release_error=$(gh api "/repos/$GITHUB_REPOSITORY/releases/tags/$TAG" 2>&1 >/dev/null)
+            release_status=$?
+            set -e
+            if [ "$release_status" -eq 0 ]; then
+              assets=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets | length')
+              if [ "$assets" -ge "$EXPECTED_ASSETS" ]; then
+                echo "Release $TAG already has all $assets assets, keeping it untouched."
+              else
+                echo "Release $TAG only has $assets of $EXPECTED_ASSETS assets, completing it."
+                should_publish=true
+              fi
+            elif [[ "$release_error" == *"HTTP 404"* ]]; then
+              set +e
+              git ls-remote --exit-code --tags origin "refs/tags/$TAG" > /dev/null 2>&1
+              tag_status=$?
+              set -e
+              case "$tag_status" in
+                0) echo "Tag $TAG exists without a release, not touching it." ;;
+                2) should_publish=true ;;
+                *) echo "Could not query the tag $TAG (exit $tag_status), aborting."; exit 1 ;;
+              esac
+            else
+              echo "Could not query the release $TAG: $release_error"
+              exit 1
+            fi
+          fi
+          echo "should_publish=$should_publish" >> "$GITHUB_OUTPUT"
+
   build:
-    if: ${{ !github.event.release.prerelease }}
+    needs: prepare
+    if: ${{ needs.prepare.outputs.should_publish == 'true' }}
     uses: jellyfin/jellyfin-meta-plugins/.github/workflows/build.yaml@master
     with:
       dotnet-version: "10.0.*"
       dotnet-target: "net10.0"
+
   upload:
-    if: ${{ !github.event.release.prerelease }}
-    runs-on: ubuntu-latest
     needs:
+      - prepare
       - build
+    if: ${{ needs.prepare.outputs.should_publish == 'true' }}
+    runs-on: ubuntu-latest
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          path: repo
       - name: Download Artifact
         uses: actions/download-artifact@v7
         with:
           name: build-artifact
+          path: dist
       - name: Prepare GitHub Release assets
         run: |-
+          set -euo pipefail
+          cd dist
           for file in ./*; do
-            md5sum ${file#./} >> ${file%.*}.md5
-            sha256sum ${file#./} >> ${file%.*}.sha256
+            md5sum "${file#./}" >> "${file%.*}.md5"
+            sha256sum "${file#./}" >> "${file%.*}.sha256"
           done
           ls -l
-      - name: Upload GitHub Release assets
-        uses: shogo82148/actions-upload-release-asset@v1.9.2
-        with:
-          upload_url: ${{ github.event.release.upload_url }}
-          asset_path: ./*
+      - name: Write the release changelog
+        run: |-
+          set -euo pipefail
+          ruby -ryaml -e 'puts YAML.load_file("repo/build.yaml")["changelog"]' > changelog.md
+      - name: Check the release and create it when missing
+        id: create
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |-
+          set -euo pipefail
+          upload=false
+          if [ "$EVENT_NAME" = "release" ]; then
+            # A hand-created release already exists; its assets are checked below.
+            upload=true
+          else
+            set +e
+            release_error=$(gh api "/repos/$GITHUB_REPOSITORY/releases/tags/$TAG" 2>&1 >/dev/null)
+            release_status=$?
+            set -e
+            if [ "$release_status" -eq 0 ]; then
+              # An existing release only ever gets the assets it is missing, never a replacement.
+              echo "Release $TAG exists, checking its assets."
+              upload=true
+            elif [[ "$release_error" == *"HTTP 404"* ]]; then
+              set +e
+              git -C repo ls-remote --exit-code --tags origin "refs/tags/$TAG" > /dev/null 2>&1
+              tag_status=$?
+              set -e
+              case "$tag_status" in
+                0) echo "Tag $TAG exists without a release, not touching it." ;;
+                2)
+                  gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TAG" --notes-file changelog.md --target "$GITHUB_SHA"
+                  upload=true
+                  ;;
+                *) echo "Could not query the tag $TAG (exit $tag_status), aborting."; exit 1 ;;
+              esac
+            else
+              echo "Could not query the release $TAG: $release_error"
+              exit 1
+            fi
+          fi
+          echo "upload=$upload" >> "$GITHUB_OUTPUT"
+      - name: Upload missing GitHub Release assets
+        if: steps.create.outputs.upload == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |-
+          set -euo pipefail
+          existing=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          files=()
+          for file in dist/*; do
+            name=$(basename "$file")
+            if ! printf '%s\n' "$existing" | grep -Fx "$name" > /dev/null; then
+              files+=("$file")
+            fi
+          done
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "All assets of $TAG are already uploaded, keeping them untouched."
+            exit 0
+          fi
+          gh release upload "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY"
+
   generate:
-    if: ${{ !github.event.release.prerelease }}
-    runs-on: ubuntu-latest
     needs:
+      - prepare
       - upload
+    if: ${{ needs.prepare.outputs.should_publish == 'true' }}
+    runs-on: ubuntu-latest
     steps:
       - name: Jellyfin plugin repo
         uses: Kevinjil/jellyfin-plugin-repo-action@v0.4.3

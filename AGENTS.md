@@ -92,18 +92,27 @@ anything. An explicit instruction from the user overrides these rules; everythin
   (for example `0.8.2.0` -> `0.8.3.0`) in `build.yaml` (`version`) and in
   `Jellyfin.Xtream/Jellyfin.Xtream.csproj` (`AssemblyVersion` and `FileVersion`) in the same commit, and add
   the change to the `changelog` block in `build.yaml`. Bumps of the first or second component (for example
-  `0.8.x` -> `0.9.0.0` or `1.0.0.0`) are not automatic and need an explicit user request. Releases are
-  still created manually; do not create a release without an explicit user request.
-  A release tag uses the version from `build.yaml` and the csproj (e.g. `v0.8.2` for `0.8.2.0`). Publishing
-  a release (`.github/workflows/publish.yaml`) uploads the release assets and regenerates `repository.json`
-  on the `gh-pages` branch, which is served by GitHub Pages at
-  https://secas69.github.io/Jellyfin.Xtream/repository.json; it requires GitHub Pages enabled from
-  `gh-pages` and the workflow `contents: write` permission.
+  `0.8.x` -> `0.9.0.0` or `1.0.0.0`) are not automatic and need an explicit user request. Releases can
+  also be created by hand; a release created by hand triggers the same publish flow through the
+  `release: published` event.
+  A release tag uses the version from `build.yaml` and the csproj with a trailing `.0` dropped
+  (e.g. `v0.8.2` for `0.8.2.0`). Publishing is automatic: a push to `master` whose version has no tag or
+  release yet creates the tag, the GitHub release with the `changelog` from `build.yaml`, uploads the
+  release assets and regenerates `repository.json` on the `gh-pages` branch, which lists every published
+  release (see `.github/workflows/publish.yaml`) and is served by GitHub Pages at
+  https://secas69.github.io/Jellyfin.Xtream/repository.json. Existing tags and releases are never moved,
+  overwritten or deleted; a push whose version already has a release skips the publish run (the CI build
+  and test workflows still run). A push that arrives while an older publish run is still pending is
+  superseded by the newer version, which also applies to a hand-created release whose publish run is still
+  pending; re-run the publish workflow for that release. A release with missing assets is completed with
+  only the missing files. This needs GitHub Pages enabled from `gh-pages` and the workflow
+  `contents: write` permission.
 - Do not add NuGet dependencies casually; prefer the standard library and the existing packages
   (`Jellyfin.Controller`, `Jellyfin.Model`, `Newtonsoft.Json`). Any new dependency must be compatible with
   GPL-3.0.
 - Licences: this project is GPL-3.0 (`LICENSE`). Keep the copyright headers in C# source files intact.
-- Do not trigger publish/release workflows or upload release assets without explicit user approval.
+- A push to `master` publishes the version in `build.yaml` automatically, so only push a version that is
+  meant to be released.
 
 ## Tests, lint and build
 
