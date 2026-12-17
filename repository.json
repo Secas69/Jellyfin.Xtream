@@ -8,6 +8,14 @@
     "owner": "Kevinjil",
     "versions": [
       {
+        "changelog": "- Target Jellyfin 12.4 on .NET 10\n- Tolerate unexpected provider data and accept non-numeric EPG ids\n- Read audio metadata as a list, add a request timeout and retry transient API errors\n- Add category search and select all on the Live TV, VOD and Series configuration pages\n- Add de-duplication of guide ids and a per-channel EPG time shift\n- Add Live TV single-timer recording with reconnect on provider cuts\n- Reconnect live restreams on upstream EOF and trim the re-served overlap\n- Enforce the provider connection limit across live streams and recordings\n- Add optional Cloudflare WARP routing for all provider traffic\n",
+        "checksum": "ead7662c9397e338acea5b08bfed6a99",
+        "sourceUrl": "https://github.com/Secas69/Jellyfin.Xtream/releases/download/v0.8.4/jellyfin-xtream_0.8.4.0.zip",
+        "targetAbi": "12.4.0.0",
+        "timestamp": "2026-12-17T01:31:13Z",
+        "version": "0.8.4.0"
+      },
+      {
         "changelog": "- Target Jellyfin 12.4 on .NET 10\n- Tolerate unexpected provider data and accept non-numeric EPG ids\n- Read audio metadata as a list, add a request timeout and retry transient API errors\n- Add category search and select all on the Live TV, VOD and Series configuration pages\n- Add de-duplication of guide ids and a per-channel EPG time shift\n- Add Live TV single-timer recording with reconnect on provider cuts\n- Reconnect live restreams on upstream EOF and trim the re-served overlap\n- Enforce the provider connection limit across live streams and recordings\n",
         "checksum": "b2d510e02d0ea17837536ede054acc0b",
         "sourceUrl": "https://github.com/Secas69/Jellyfin.Xtream/releases/download/v0.8.3/jellyfin-xtream_0.8.3.0.zip",
