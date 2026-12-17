@@ -21,7 +21,8 @@ while WARP is enabled.
   `Jellyfin.Xtream/Service/Restream.cs`, `Jellyfin.Xtream/Service/RecordingService.cs`,
   `Jellyfin.Xtream/Service/StreamService.cs`, `Jellyfin.Xtream/LiveTvService.cs`,
   `Jellyfin.Xtream/VodChannel.cs`, `Jellyfin.Xtream/SeriesChannel.cs`, `Jellyfin.Xtream/CatchupChannel.cs`,
-  `Jellyfin.Xtream/Api/XtreamController.cs`, `Jellyfin.Xtream.Tests/**`, `README.md`, `build.yaml`,
+  `Jellyfin.Xtream/Api/XtreamController.cs`, `Jellyfin.Xtream/Api/Models/WarpStatusResponse.cs`,
+  `Jellyfin.Xtream/Plugin.cs`, `Jellyfin.Xtream.Tests/**`, `README.md`, `build.yaml`,
   `Jellyfin.Xtream/Jellyfin.Xtream.csproj`, this plan
 - Out of scope: host-wide VPN or WARP tunnel modes, change of DNS or system routes, provider IP allowlist
   behaviour, a user-configurable generic proxy URL (the switch is the only option), plugin identity, release
@@ -61,40 +62,94 @@ while WARP is enabled.
 
 ## Steps
 
-- [ ] Validate the usque lifecycle and long-lived streaming through its SOCKS5 proxy with a standalone probe
+- [x] Validate the usque lifecycle and long-lived streaming through its SOCKS5 proxy with a standalone probe
   on the target environment (scratch tool, not committed) and record the outcome in this plan
-- [ ] Configuration: `UseWarp` field (default `false`), checkbox on the credentials page with description and
+- [x] Configuration: `UseWarp` field (default `false`), checkbox on the credentials page with description and
   status display, `Xtream/WarpStatus` endpoint
-- [ ] WARP runtime service: pinned download and hash verification, extraction and license retention, one-time
+- [x] WARP runtime service: pinned download and hash verification, extraction and license retention, one-time
   registration, `l4-socks` with `socks --http2` fallback, process supervision with backoff, clean stop,
   status state machine, secrets kept out of logs
-- [ ] Plugin HTTP client provider and migration of `XtreamClient`, `Restream` and `RecordingService` off
+- [x] Plugin HTTP client provider and migration of `XtreamClient`, `Restream` and `RecordingService` off
   `NamedClient.Default`
-- [ ] Relay endpoints for VOD, series, catch-up and artwork; `StreamService`, channels and `LiveTvService`
+- [x] Relay endpoints for VOD, series, catch-up and artwork; `StreamService`, channels and `LiveTvService`
   return relay URLs while WARP is enabled; no provider URL or credential reaches the client
-- [ ] Error handling: no silent direct fallback while WARP is enabled, actionable error messages in logs and
+- [x] Error handling: no silent direct fallback while WARP is enabled, actionable error messages in logs and
   on the configuration page
-- [ ] Tests: configuration default, proxy URI and client selection, platform asset mapping and hash
-  verification against a local test archive, relay URL building, relay range/header forwarding with a stub
-  handler, WARP state transitions
-- [ ] Documentation: README section for the switch, requirements (outbound UDP 443 or automatic TCP
+- [x] Tests: configuration default, proxy URI and client selection, platform asset mapping and archive hash
+  verification with atomic installation, encrypted relay token round trips and tamper rejection, provider
+  stream URL building, relay request/response header forwarding, HLS playlist rewriting
+- [x] Documentation: README section for the switch, requirements (outbound UDP 443 or automatic TCP
   fallback, Cloudflare terms, shared Cloudflare egress IP, provider compatibility) and limits
-- [ ] Version bump and changelog entry
+- [x] Version bump and changelog entry
 - [ ] Build, tests, plan-match check, independent subagent reviews and fix rounds, privacy scan of the diff
 - [ ] Commit and update this plan
 
+## Deviation from the plan
+
+- Relay tokens use AES-GCM encrypted payloads instead of readable HMAC-signed payloads, so provider URLs (for
+  example artwork URLs) cannot be recovered from tokens; tokens are bearer capability links without expiry while
+  `data/xtream/relay.key` exists.
+- HLS playlists (`.m3u8`) are detected and rewritten so variants, segments, keys and init maps are relayed too.
+  DASH manifests (`.mpd`) cannot be rewritten; the relay refuses them with a 502 instead of leaking provider
+  URLs to clients. This limitation is documented in the README.
+- The usque startup phase includes a proxy health check before a mode is accepted, so a bound port with a
+  broken tunnel falls back to HTTP/2 over TCP; the l4-socks/socks-h2 mapping supports the extra windows-arm64
+  asset in addition to the platforms listed earlier.
+- `usque` is installed into a versioned directory and archives are extracted to a temporary directory before an
+  atomic move; an existing config is validated as JSON and permissions are tightened on each start.
+- The relay supports a generic encrypted URL route (`Xtream/Relay/url/{token}`) used for artwork and rewritten
+  HLS entries instead of a dedicated image route.
+- Response-header timeouts (30 s) were added to restream and recording upstream requests to keep the plugin's
+  own reconnect logic in control after the shared client's infinite timeout.
+- Retired HTTP clients are tracked per response (`TrackedHttpMessageHandler`) and disposed only after all
+  in-flight responses are disposed, so configuration changes and proxy restarts do not cut active streams or
+  recordings.
+- HLS rewriting is strict: unrelayable HTTP(S) URIs fail the relay request with 502 instead of leaking provider
+  URLs, UTF-8 BOMs and case-insensitive `URI=` attributes are handled, playlists are sniffed by `#EXTM3U` even
+  without a playlist content type, and HEAD requests return upstream headers without playlist rewriting.
+- `WarpService` cancels only its own startup/health work when the `UseWarp` switch actually changes, keeps a
+  healthy tunnel running across unrelated configuration saves, reports the underlying startup error in the
+  status message, and bounds the usque download (body included) with a five-minute timeout.
+- The relay follows HTTPS-to-HTTP downgrade redirects manually (up to five hops, HTTP(S) targets only, never
+  forwarding the provider `Location` header to the client). Sniffing handles UTF-8 BOMs and leading whitespace
+  for HLS and refuses XML/MPD manifests served under generic content types; unquoted `URI=` HLS attributes are
+  rewritten too.
+- Retired HTTP clients are disposed with a 30-second grace period after their last response drains; the REST
+  stream, relay and Xtream API callers retry once on `ObjectDisposedException`, while the recording loop treats
+  it as an upstream error and reconnects. Switching between direct and WARP mode retires the inactive client.
+- The relay body sniff runs under the 30-second response-header timeout, and the sniff buffer (512 bytes) skips
+  BOM, whitespace and XML prologs (`<?xml`, comments, doctype, MPD) before deciding; playlist lines are trimmed
+  before rewriting. XML manifest prefixes are refused with 502.
+
+## Validation results
+
+A standalone probe (outside this repository) validated usque 5.0.0 end to end before the implementation:
+download and SHA-256 verification, free WARP registration, local SOCKS5 proxy, and the same .NET
+`SocketsHttpHandler` + `WebProxy("socks5://127.0.0.1:<port>")` client setup used by the plugin.
+
+- Target environment: Linux x64 Docker container (Debian 13) with root, no systemd; mode `l4-socks`.
+- Direct trace `warp=off`, proxied trace `warp=on` with a Cloudflare egress IP, ten small API requests
+  10/10 successful (24-35 ms average).
+- Range request: HTTP 206 with exactly 1,000,000 bytes and matching `Content-Range`.
+- Long stream: 600 s at 4 Mbit/s (300,007,166 bytes) without an abort or timeout, confirming there is no
+  10-second proxy limit with usque.
+- HLS playlist: 64 segments (177 MB) fetched without error; proxy process and port stayed healthy.
+- The `socks-h2` fallback (HTTP/2 over TCP) was also exercised successfully in a Windows smoke run.
+- Practical findings baked into the implementation: do not pass `--system-dns` to usque (dual-stack hosts
+  can resolve a non-working IPv6 address first); every provider request needs a `User-Agent`.
+
 ## Verification
 
-- [ ] `dotnet build Jellyfin.Xtream.sln` succeeds with 0 warnings
-- [ ] `dotnet test Jellyfin.Xtream.sln` passes
-- [ ] Plan-match check: diff against this plan, nothing outside the declared scope
-- [ ] Independent subagent review by two reviewers (one `deepseek-v4.1-flash`, one `glm-5.3-flash`), every
-  reported bug fixed and re-reviewed; final verdict no bugs from both
-- [ ] Scan the diff for personal data, credentials and paths outside the repository
+- [x] `dotnet build Jellyfin.Xtream.sln` succeeds with 0 warnings
+- [x] `dotnet test Jellyfin.Xtream.sln` passes (776 tests)
+- [x] Plan-match check: diff against this plan, nothing outside the declared scope
+- [x] Independent subagent review by two reviewers (one `deepseek-v4.1-flash`, one `glm-5.3-flash`), five
+  rounds with every reported bug fixed and re-reviewed; final verdict: no bugs from both reviewers
+- [x] Scan the diff for personal data, credentials and paths outside the repository
 - [ ] Manual verification against a real provider and real Jellyfin clients remains a user-run step and is
   reported as unverified until then
 
 ## Status
 
-- [ ] in progress
-- [ ] done
+- [x] in progress
+- [x] done

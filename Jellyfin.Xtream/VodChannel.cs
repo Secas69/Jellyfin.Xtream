@@ -35,7 +35,8 @@ namespace Jellyfin.Xtream;
 /// The Xtream Codes API channel.
 /// </summary>
 /// <param name="logger">Instance of the <see cref="ILogger"/> interface.</param>
-public class VodChannel(ILogger<VodChannel> logger) : IChannel, IDisableMediaSourceDisplay
+/// <param name="relayService">Instance of the <see cref="RelayService"/> class.</param>
+public class VodChannel(ILogger<VodChannel> logger, RelayService relayService) : IChannel, IDisableMediaSourceDisplay
 {
     /// <inheritdoc />
     public string? Name => "Xtream Video On-Demand";
@@ -133,7 +134,7 @@ public class VodChannel(ILogger<VodChannel> logger) : IChannel, IDisableMediaSou
             DateCreated = DateTimeOffset.FromUnixTimeSeconds(added).DateTime,
             DateModified = StreamService.MediaSourceRevision,
             Id = $"{StreamService.StreamPrefix}{stream.StreamId}",
-            ImageUrl = stream.StreamIcon,
+            ImageUrl = relayService.GetImageUrl(stream.StreamIcon),
             IsLiveStream = false,
             MediaSources = sources,
             MediaType = ChannelMediaType.Video,

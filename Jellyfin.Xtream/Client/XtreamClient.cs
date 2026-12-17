@@ -23,6 +23,7 @@ using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Xtream.Client.Models;
+using Jellyfin.Xtream.Service;
 using Microsoft.Extensions.Logging;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -34,47 +35,51 @@ namespace Jellyfin.Xtream.Client;
 /// <summary>
 /// The Xtream API client implementation.
 /// </summary>
-/// <remarks>
-/// Initializes a new instance of the <see cref="XtreamClient"/> class.
-/// </remarks>
-/// <param name="client">The HTTP client used.</param>
-/// <param name="logger">Instance of the <see cref="ILogger"/> interface.</param>
-public class XtreamClient(HttpClient client, ILogger<XtreamClient> logger) : IDisposable, IXtreamClient
+public class XtreamClient : IDisposable, IXtreamClient
 {
     private const int MinRequestTimeoutSeconds = 10;
     private const int MaxRequestTimeoutSeconds = 300;
     private const int MaxAttempts = 3;
 
-    private readonly HttpClient _httpClient = ConfigureClient(client);
+    private readonly XtreamHttpClientProvider? _clientProvider;
+    private readonly HttpClient? _httpClient;
+    private readonly ILogger<XtreamClient> _logger;
+    private readonly JsonSerializerSettings _serializerSettings;
 
-    private readonly JsonSerializerSettings _serializerSettings = new()
+    /// <summary>
+    /// Initializes a new instance of the <see cref="XtreamClient"/> class.
+    /// </summary>
+    /// <param name="clientProvider">The provider of the HTTP client used for provider traffic.</param>
+    /// <param name="logger">Instance of the <see cref="ILogger"/> interface.</param>
+    public XtreamClient(XtreamHttpClientProvider clientProvider, ILogger<XtreamClient> logger)
     {
-        Error = NullableEventHandler(logger),
-    };
+        _clientProvider = clientProvider;
+        _logger = logger;
+        _serializerSettings = new()
+        {
+            Error = NullableEventHandler(logger),
+        };
+    }
 
-    private static HttpClient ConfigureClient(HttpClient client)
+    /// <summary>
+    /// Initializes a new instance of the <see cref="XtreamClient"/> class with a fixed HTTP client.
+    /// </summary>
+    /// <param name="client">The HTTP client used.</param>
+    /// <param name="logger">Instance of the <see cref="ILogger"/> interface.</param>
+    internal XtreamClient(HttpClient client, ILogger<XtreamClient> logger)
     {
+        _httpClient = client;
         // Every request is bounded per attempt by GetStringWithRetryAsync; the framework default of
         // 100 seconds would otherwise cancel requests that are configured to wait longer.
-        client.Timeout = Timeout.InfiniteTimeSpan;
-        return client;
+        _httpClient.Timeout = Timeout.InfiniteTimeSpan;
+        _logger = logger;
+        _serializerSettings = new()
+        {
+            Error = NullableEventHandler(logger),
+        };
     }
 
-    public void UpdateUserAgent()
-    {
-        _httpClient.DefaultRequestHeaders.UserAgent.Clear();
-        if (string.IsNullOrWhiteSpace(Plugin.Instance.Configuration.UserAgent))
-        {
-            ProductHeaderValue header = new ProductHeaderValue("Jellyfin.Xtream", Assembly.GetExecutingAssembly().GetName().Version?.ToString());
-            ProductInfoHeaderValue userAgent = new ProductInfoHeaderValue(header);
-            _httpClient.DefaultRequestHeaders.UserAgent.Add(userAgent);
-        }
-        else
-        {
-            // Trust the correctness of the configuration.
-            _httpClient.DefaultRequestHeaders.Add("User-Agent", Plugin.Instance.Configuration.UserAgent);
-        }
-    }
+    private HttpClient Client => _httpClient ?? _clientProvider!.GetClient();
 
     /// <summary>
     /// Ignores parsing errors which apply to a single member; errors at the root are left to propagate.
@@ -147,12 +152,22 @@ public class XtreamClient(HttpClient client, ILogger<XtreamClient> logger) : IDi
             timeoutCts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
             try
             {
-                return await _httpClient.GetStringAsync(uri, timeoutCts.Token).ConfigureAwait(false);
+                return await Client.GetStringAsync(uri, timeoutCts.Token).ConfigureAwait(false);
+            }
+            catch (ObjectDisposedException) when (attempt < MaxAttempts)
+            {
+                // The provider client was retired between GetClient and the request; retry with a fresh client.
+                await Task.Delay(TimeSpan.FromMilliseconds(100), cancellationToken).ConfigureAwait(false);
+            }
+            catch (System.IO.InvalidDataException) when (attempt < MaxAttempts)
+            {
+                // Corrupt compressed responses are transient upstream errors.
+                await Task.Delay(TimeSpan.FromMilliseconds(100 * attempt), cancellationToken).ConfigureAwait(false);
             }
             catch (HttpRequestException ex) when (attempt < MaxAttempts && IsTransient(ex.StatusCode))
             {
                 // Log only the status: the URL contains the provider credentials.
-                logger.LogWarning(
+                _logger.LogWarning(
                     "Xtream API returned {StatusCode}, retrying ({Attempt}/{MaxAttempts})",
                     (int?)ex.StatusCode,
                     attempt,
@@ -189,14 +204,14 @@ public class XtreamClient(HttpClient client, ILogger<XtreamClient> logger) : IDi
         }
         catch (JsonReaderException ex)
         {
-            logger.LogWarning(ex, "{ItemKind} {ItemId} returned malformed JSON, skipping it", itemKind, itemId);
+            _logger.LogWarning(ex, "{ItemKind} {ItemId} returned malformed JSON, skipping it", itemKind, itemId);
             return null;
         }
 
         if (token.Type != JTokenType.Object)
         {
             // Some providers return [] instead of {} when an item has no data.
-            logger.LogInformation("{ItemKind} {ItemId} returned `{TokenType}` instead of an object, skipping it", itemKind, itemId, token.Type);
+            _logger.LogInformation("{ItemKind} {ItemId} returned `{TokenType}` instead of an object, skipping it", itemKind, itemId, token.Type);
             return null;
         }
 

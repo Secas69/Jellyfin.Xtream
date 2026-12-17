@@ -16,6 +16,7 @@ export default function (view) {
       view.querySelector('#RequestTimeout').value = config.RequestTimeout ?? 90;
       view.querySelector('#MaxConcurrentStreams').value = config.MaxConcurrentStreams ?? 0;
       view.querySelector('#UserAgent').value = config.UserAgent;
+      view.querySelector('#UseWarp').checked = config.UseWarp ?? false;
       Dashboard.hideLoadingMsg();
     });
 
@@ -48,6 +49,23 @@ export default function (view) {
     };
     reloadStatus();
 
+    const reloadWarpStatus = () => {
+      Xtream.fetchJson('Xtream/WarpStatus').then(response => {
+        view.querySelector('#WarpState').innerText = response.State;
+        view.querySelector('#WarpMode').innerText = response.Mode || '-';
+        view.querySelector('#WarpMessage').innerText = response.Message || '';
+      }).catch((_) => {
+        view.querySelector('#WarpState').innerText = 'Unavailable';
+        view.querySelector('#WarpMode').innerText = '';
+        view.querySelector('#WarpMessage').innerText = '';
+      });
+    };
+    reloadWarpStatus();
+    if (window.xtreamWarpTimer) {
+      clearInterval(window.xtreamWarpTimer);
+    }
+    window.xtreamWarpTimer = setInterval(reloadWarpStatus, 5000);
+
     // viewshow fires on every visit; assigning replaces the previous handlers.
     view.querySelector('#UserAgentFromBrowser').onclick = (e) => {
       e.preventDefault();
@@ -66,8 +84,10 @@ export default function (view) {
         const maxConcurrentStreams = parseInt(view.querySelector('#MaxConcurrentStreams').value, 10);
         config.MaxConcurrentStreams = Number.isNaN(maxConcurrentStreams) ? 0 : Math.min(1000, Math.max(0, maxConcurrentStreams));
         config.UserAgent = view.querySelector('#UserAgent').value;
+        config.UseWarp = view.querySelector('#UseWarp').checked;
         ApiClient.updatePluginConfiguration(pluginId, config).then((result) => {
           reloadStatus();
+          reloadWarpStatus();
           Dashboard.processPluginConfigurationUpdateResult(result);
         });
       });
@@ -76,4 +96,11 @@ export default function (view) {
       return false;
     };
   }));
+
+  view.addEventListener("viewhide", () => {
+    if (window.xtreamWarpTimer) {
+      clearInterval(window.xtreamWarpTimer);
+      window.xtreamWarpTimer = null;
+    }
+  });
 }

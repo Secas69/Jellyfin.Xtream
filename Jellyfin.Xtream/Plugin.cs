@@ -46,20 +46,17 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
     /// <param name="xmlSerializer">Instance of the <see cref="IXmlSerializer"/> interface.</param>
     /// <param name="taskManager">Instance of the <see cref="ITaskManager"/> interface.</param>
     /// <param name="xtreamClient">Instance of the <see cref="IXtreamClient"/> interface.</param>
+    /// <param name="relayService">Instance of the <see cref="RelayService"/> class.</param>
+    /// <param name="warpService">Instance of the <see cref="WarpService"/> class.</param>
     /// <param name="streamServiceLogger">Instance of the <see cref="ILogger"/> interface for the stream service.</param>
     /// <param name="taskServiceLogger">Instance of the <see cref="ILogger"/> interface for the task service.</param>
-    public Plugin(IApplicationPaths applicationPaths, IXmlSerializer xmlSerializer, ITaskManager taskManager, IXtreamClient xtreamClient, ILogger<StreamService> streamServiceLogger, ILogger<TaskService> taskServiceLogger)
+    public Plugin(IApplicationPaths applicationPaths, IXmlSerializer xmlSerializer, ITaskManager taskManager, IXtreamClient xtreamClient, RelayService relayService, WarpService warpService, ILogger<StreamService> streamServiceLogger, ILogger<TaskService> taskServiceLogger)
         : base(applicationPaths, xmlSerializer)
     {
         _instance = this;
         _configVersion = ComputeConfigurationVersion(Configuration);
-        XtreamClient = xtreamClient;
-        if (XtreamClient is XtreamClient client)
-        {
-            client.UpdateUserAgent();
-        }
-
-        StreamService = new(xtreamClient, streamServiceLogger);
+        StreamService = new(xtreamClient, relayService, streamServiceLogger);
+        WarpService = warpService;
         ProviderConnectionLimit = new(async cancellationToken =>
             (await xtreamClient.GetUserAndServerInfoAsync(Creds, cancellationToken).ConfigureAwait(false)).UserInfo.MaxConnections);
         TaskService = new(taskManager, taskServiceLogger);
@@ -101,12 +98,12 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
     /// </summary>
     public ProviderConnectionLimit ProviderConnectionLimit { get; init; }
 
-    private IXtreamClient XtreamClient { get; init; }
-
     /// <summary>
     /// Gets the task service instance.
     /// </summary>
     public TaskService TaskService { get; init; }
+
+    private WarpService WarpService { get; init; }
 
     private static PluginPageInfo CreateStatic(string name) => new()
     {
@@ -153,12 +150,13 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
     /// <inheritdoc />
     public override void UpdateConfiguration(BasePluginConfiguration configuration)
     {
+        bool wasWarpEnabled = Configuration.UseWarp;
         base.UpdateConfiguration(configuration);
         _configVersion = ComputeConfigurationVersion(Configuration);
 
-        if (XtreamClient is XtreamClient client)
+        if (wasWarpEnabled != Configuration.UseWarp)
         {
-            client.UpdateUserAgent();
+            WarpService.NotifyConfigurationChanged();
         }
 
         // Force a refresh of TV guide on configuration update.

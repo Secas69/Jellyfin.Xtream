@@ -18,7 +18,6 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Xtream.Client;
@@ -40,12 +39,13 @@ namespace Jellyfin.Xtream;
 /// Initializes a new instance of the <see cref="LiveTvService"/> class.
 /// </remarks>
 /// <param name="appHost">Instance of the <see cref="IServerApplicationHost"/> interface.</param>
-/// <param name="httpClientFactory">Instance of the <see cref="IHttpClientFactory"/> interface.</param>
+/// <param name="httpClientProvider">Instance of the <see cref="XtreamHttpClientProvider"/> class.</param>
 /// <param name="logger">Instance of the <see cref="ILogger"/> interface.</param>
 /// <param name="memoryCache">Instance of the <see cref="IMemoryCache"/> interface.</param>
 /// <param name="xtreamClient">Instance of the <see cref="IXtreamClient"/> interface.</param>
 /// <param name="recordingService">Instance of the <see cref="RecordingService"/> class.</param>
-public class LiveTvService(IServerApplicationHost appHost, IHttpClientFactory httpClientFactory, ILogger<LiveTvService> logger, IMemoryCache memoryCache, IXtreamClient xtreamClient, RecordingService recordingService) : ILiveTvService, ISupportsDirectStreamProvider
+/// <param name="relayService">Instance of the <see cref="RelayService"/> class.</param>
+public class LiveTvService(IServerApplicationHost appHost, XtreamHttpClientProvider httpClientProvider, ILogger<LiveTvService> logger, IMemoryCache memoryCache, IXtreamClient xtreamClient, RecordingService recordingService, RelayService relayService) : ILiveTvService, ISupportsDirectStreamProvider
 {
     private readonly ConcurrentDictionary<int, string> _channelNames = new();
 
@@ -68,7 +68,7 @@ public class LiveTvService(IServerApplicationHost appHost, IHttpClientFactory ht
             {
                 Id = StreamService.ToGuid(StreamService.LiveTvPrefix, channel.StreamId, 0, 0).ToString(),
                 Number = channel.Num.ToString(CultureInfo.InvariantCulture),
-                ImageUrl = channel.StreamIcon,
+                ImageUrl = relayService.GetImageUrl(channel.StreamIcon) ?? string.Empty,
                 Name = parsed.Title,
                 Tags = parsed.Tags,
             });
@@ -253,7 +253,7 @@ public class LiveTvService(IServerApplicationHost appHost, IHttpClientFactory ht
             // Only a new upstream connection counts towards the limit; sharing an existing restream does not.
             Restream restream = new Restream(
                 appHost,
-                httpClientFactory,
+                httpClientProvider,
                 logger,
                 mediaSourceInfo,
                 startupPriming: priming,

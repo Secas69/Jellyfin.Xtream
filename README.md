@@ -77,6 +77,7 @@ The following credentials should be set correctly in the `Credentials` plugin co
 | Password        | The password used to authenticate to the API                                               |
 | Request timeout | How long to wait for Xtream API responses before timing out, in seconds (10-300, default 90) |
 | Max concurrent streams | Maximum number of concurrent upstream streams. 0 uses the provider's `max_connections` (unlimited when unknown), a positive value overrides it. Opening a channel that is already streaming shares its connection and does not count again |
+| Route through Cloudflare WARP | Optional. Routes every connection to the Xtream provider through a plugin-managed Cloudflare WARP tunnel (see below) |
 
 ### Live TV
 
@@ -129,6 +130,49 @@ realigning the file to MPEG-TS packet boundaries before appending. A recording h
 slot for as long as it runs and counts against the concurrent stream limit, just like live viewing. When the
 limit is reached at the scheduled start, the plugin retries every 5 seconds for up to 5 minutes and then logs
 an error and cancels the timer. Finished timers are removed automatically.
+
+### Cloudflare WARP (optional)
+
+Enable `Route provider traffic through Cloudflare WARP` on the `Credentials` tab to send all provider
+traffic through Cloudflare WARP. The provider then sees a Cloudflare egress IP instead of the server's own
+address. The switch is the only setting; the plugin manages the tunnel itself:
+
+- On first enable it downloads the open-source MIT-licensed `usque` client (`5.0.0`, pinned and verified by
+  SHA-256) from its GitHub release into `data/xtream/warp/`, registers a free Cloudflare WARP device
+  (accepting Cloudflare's terms of service), and starts a local SOCKS5 proxy on `127.0.0.1` with a random
+  free port. The device credentials are stored in `data/xtream/warp/config.json` with owner-only permissions
+  on Linux; on Windows the file inherits the Jellyfin data directory permissions.
+- It first tries `usque l4-socks` (MASQUE over HTTP/3, outbound UDP 443) and falls back to `usque socks --http2`
+  (MASQUE over TCP 443) when the UDP path does not come up. The tunnel is supervised: a periodic health check
+  restarts the client with backoff if it exits, and the tunnel stops when Jellyfin stops or the switch is turned
+  off. The active mode and state are shown in the `WARP status` table.
+- While enabled, every provider connection is made by the plugin through the local proxy: Xtream API and EPG
+  calls, live restreams, recordings, and the streams and artwork of VOD, series and catch-up. The latter are
+  handed to Jellyfin as encrypted relay URLs served by the plugin (`Xtream/Relay/...`), so players and FFmpeg
+  do not connect to the provider directly and provider URLs or credentials never leave the server. HLS
+  playlists (`.m3u8`) are rewritten by the relay so that variant playlists, segments, encryption keys and init
+  maps are fetched through the relay as well. DASH manifests (`.mpd`) cannot be rewritten and are refused with
+  an error while WARP routing is enabled instead of exposing provider URLs to the client.
+- Relay URLs are unguessable capability links: they carry an encrypted payload and stay valid as long as the
+  plugin key file `data/xtream/relay.key` exists (owner-only permissions on Linux; on Windows the file inherits
+  the Jellyfin data directory permissions). Deleting that file invalidates every relay URL after the next
+  plugin restart (the plugin creates a new key on that start).
+- While enabled, provider requests fail with a clear error instead of silently falling back to a direct
+  connection when the tunnel is not ready. Turning the switch off returns to direct connections; relay URLs
+  already handed out keep working through the plugin.
+
+Notes and limits:
+
+- The feature needs outbound UDP 443 or TCP 443 and internet access to GitHub (first enable) and Cloudflare
+  (registration). Supported hosts are Linux and Windows on x64 or arm64. The usque release only ships these
+  binaries; other platforms report an unsupported error.
+- Cloudflare WARP egress IPs are shared with other WARP users; providers with IP allowlists, geo rules or
+  anti-VPN checks may block or rate-limit them. Cloudflare's terms of service apply and WARP is not designed as
+  an anonymity or streaming service; Cloudflare may impose usage limits.
+- The tunnel is a per-connection proxy, not a system VPN: only the plugin's provider traffic goes through WARP,
+  while all other Jellyfin traffic stays on the host's normal connection.
+- Deleting `data/xtream/warp/` removes the downloaded client and the device registration; the next enable
+  registers a new device.
 
 ## Known problems
 

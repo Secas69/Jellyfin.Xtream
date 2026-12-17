@@ -31,6 +31,11 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
     /// <inheritdoc />
     public void RegisterServices(IServiceCollection serviceCollection, IServerApplicationHost applicationHost)
     {
+        serviceCollection.AddSingleton<WarpService>();
+        serviceCollection.AddHostedService(provider => provider.GetRequiredService<WarpService>());
+        serviceCollection.AddSingleton<XtreamHttpClientProvider>();
+        serviceCollection.AddSingleton<RelayTokenService>();
+        serviceCollection.AddSingleton<RelayService>();
         serviceCollection.AddSingleton<IXtreamClient, XtreamClient>();
         serviceCollection.AddSingleton<RecordingService>();
         serviceCollection.AddSingleton<ILiveTvService, LiveTvService>();

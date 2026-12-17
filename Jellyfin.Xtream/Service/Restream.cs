@@ -88,11 +88,13 @@ public class Restream : ILiveStream, IDirectStreamProvider, IDisposable
 
     /// <summary>Cap on the accumulated skip baseline, bounding total drift from the reconnect alignment per session.</summary>
     private static readonly TimeSpan MaxSkipBaseline = TimeSpan.FromMinutes(15);
+    private static readonly TimeSpan ResponseHeaderTimeout = TimeSpan.FromSeconds(30);
 
     /// <summary>How far the media clock may run ahead of wall-clock before pacing kicks in (start-up buffer).</summary>
     private static readonly TimeSpan PacingLead = TimeSpan.FromSeconds(5);
 
     private static readonly HttpStatusCode[] _redirects = [
+        HttpStatusCode.MultipleChoices,
         HttpStatusCode.Moved,
         HttpStatusCode.MovedPermanently,
         HttpStatusCode.PermanentRedirect,
@@ -100,7 +102,7 @@ public class Restream : ILiveStream, IDirectStreamProvider, IDisposable
     ];
 
     private readonly WrappedBufferStream _buffer;
-    private readonly IHttpClientFactory _httpClientFactory;
+    private readonly XtreamHttpClientProvider _httpClientProvider;
     private readonly ILogger _logger;
     private readonly CancellationTokenSource _tokenSource;
     private readonly CancellationToken _token;
@@ -143,7 +145,7 @@ public class Restream : ILiveStream, IDirectStreamProvider, IDisposable
     /// Initializes a new instance of the <see cref="Restream"/> class.
     /// </summary>
     /// <param name="appHost">Instance of the <see cref="IServerApplicationHost"/> interface.</param>
-    /// <param name="httpClientFactory">Instance of the <see cref="IHttpClientFactory"/> interface.</param>
+    /// <param name="httpClientProvider">Instance of the <see cref="XtreamHttpClientProvider"/> class.</param>
     /// <param name="logger">Instance of the <see cref="ILogger"/> interface.</param>
     /// <param name="mediaSource">The media which must be restreamed.</param>
     /// <param name="urlProvider">
@@ -171,9 +173,9 @@ public class Restream : ILiveStream, IDirectStreamProvider, IDisposable
     /// opened (see <see cref="StreamLimiter"/>). It receives the <see cref="UniqueId"/> and throws
     /// <see cref="StreamLimitReachedException"/> when the limit is reached. Null disables limiting.
     /// </param>
-    public Restream(IServerApplicationHost appHost, IHttpClientFactory httpClientFactory, ILogger logger, MediaSourceInfo mediaSource, Func<TimeSpan, string>? urlProvider = null, bool pace = false, TimeSpan startupPriming = default, Func<string, CancellationToken, Task<IDisposable>>? acquireConnection = null)
+    public Restream(IServerApplicationHost appHost, XtreamHttpClientProvider httpClientProvider, ILogger logger, MediaSourceInfo mediaSource, Func<TimeSpan, string>? urlProvider = null, bool pace = false, TimeSpan startupPriming = default, Func<string, CancellationToken, Task<IDisposable>>? acquireConnection = null)
     {
-        _httpClientFactory = httpClientFactory;
+        _httpClientProvider = httpClientProvider;
         _logger = logger;
         _urlProvider = urlProvider;
         _pace = pace;
@@ -307,6 +309,32 @@ public class Restream : ILiveStream, IDirectStreamProvider, IDisposable
     /// </summary>
     public void MarkHandedOut() => _handedOut = true;
 
+    private async Task<HttpResponseMessage> GetUpstreamResponseAsync(
+        Uri url,
+        CancellationToken cancellationToken)
+    {
+        using CancellationTokenSource headerTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        headerTimeout.CancelAfter(ResponseHeaderTimeout);
+        for (int attempt = 0; ; attempt++)
+        {
+            HttpClient client = _httpClientProvider.GetClient();
+            try
+            {
+                return await client
+                    .GetAsync(url, HttpCompletionOption.ResponseHeadersRead, headerTimeout.Token)
+                    .ConfigureAwait(true);
+            }
+            catch (ObjectDisposedException) when (attempt == 0 && !cancellationToken.IsCancellationRequested)
+            {
+                // The client was retired between GetClient and the request; retry once with a fresh client.
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                throw new TimeoutException("Timed out waiting for the upstream response headers.");
+            }
+        }
+    }
+
     /// <summary>
     /// Connects to the (possibly re-aligned) upstream URL and starts copying it into the shared buffer.
     /// When the upstream ends, the continuation reconnects automatically for live streams so the
@@ -323,10 +351,7 @@ public class Restream : ILiveStream, IDirectStreamProvider, IDisposable
         string url = _urlProvider?.Invoke(_skipBaseline + TimeSpan.FromMinutes(_barrenReconnects)) ?? _url;
 
         // Response stream is disposed manually when the connection ends (see CloseUpstream).
-        HttpClient client = _httpClientFactory.CreateClient(NamedClient.Default);
-        HttpResponseMessage response = await client
-            .GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
-            .ConfigureAwait(true);
+        HttpResponseMessage response = await GetUpstreamResponseAsync(new Uri(url), cancellationToken).ConfigureAwait(true);
         Stream input;
         try
         {
@@ -343,9 +368,7 @@ public class Restream : ILiveStream, IDirectStreamProvider, IDisposable
                 if (location is not null)
                 {
                     response.Dispose();
-                    response = await client
-                        .GetAsync(location, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
-                        .ConfigureAwait(true);
+                    response = await GetUpstreamResponseAsync(location, cancellationToken).ConfigureAwait(true);
                 }
             }
 

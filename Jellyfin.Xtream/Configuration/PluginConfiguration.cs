@@ -45,6 +45,12 @@ public class PluginConfiguration : BasePluginConfiguration
     public string UserAgent { get; set; } = string.Empty;
 
     /// <summary>
+    /// Gets or sets a value indicating whether all Xtream provider traffic is routed through a plugin-managed
+    /// Cloudflare WARP tunnel. While enabled, stream and artwork URLs handed to Jellyfin relay through the plugin.
+    /// </summary>
+    public bool UseWarp { get; set; }
+
+    /// <summary>
     /// Gets or sets the Xtream API request timeout in seconds. Values outside 10-300 are clamped.
     /// </summary>
     public int RequestTimeout { get; set; } = 90;

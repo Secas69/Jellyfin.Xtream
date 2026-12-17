@@ -35,8 +35,9 @@ namespace Jellyfin.Xtream.Service;
 /// A service for dealing with stream information.
 /// </summary>
 /// <param name="xtreamClient">Instance of the <see cref="IXtreamClient"/> interface.</param>
+/// <param name="relayService">Instance of the <see cref="RelayService"/> class.</param>
 /// <param name="logger">Instance of the <see cref="ILogger"/> interface.</param>
-public partial class StreamService(IXtreamClient xtreamClient, ILogger<StreamService> logger)
+public partial class StreamService(IXtreamClient xtreamClient, RelayService relayService, ILogger<StreamService> logger)
 {
     /// <summary>
     /// The id prefix for VOD category channel items.
@@ -477,6 +478,50 @@ public partial class StreamService(IXtreamClient xtreamClient, ILogger<StreamSer
     }
 
     /// <summary>
+    /// Builds the provider URL for a stream.
+    /// </summary>
+    /// <param name="config">The plugin configuration.</param>
+    /// <param name="type">The stream media type.</param>
+    /// <param name="id">The unique identifier of the stream.</param>
+    /// <param name="extension">The container extension of the stream.</param>
+    /// <param name="start">The datetime representing the start time of catch-up TV.</param>
+    /// <param name="durationMinutes">The duration in minutes of the catch-up TV stream.</param>
+    /// <returns>The provider URL.</returns>
+    internal static string BuildStreamUrl(
+        PluginConfiguration config,
+        StreamType type,
+        int id,
+        string? extension = null,
+        DateTime? start = null,
+        int durationMinutes = 0)
+    {
+        string prefix = string.Empty;
+        switch (type)
+        {
+            case StreamType.Series:
+                prefix = "/series";
+                break;
+            case StreamType.Vod:
+                prefix = "/movie";
+                break;
+        }
+
+        if (type == StreamType.CatchUp)
+        {
+            string? startString = start?.ToString("yyyy'-'MM'-'dd':'HH'-'mm", CultureInfo.InvariantCulture);
+            return $"{config.BaseUrl}/streaming/timeshift.php?username={config.Username}&password={config.Password}&stream={id}&start={startString}&duration={durationMinutes}";
+        }
+
+        string uri = $"{config.BaseUrl}{prefix}/{config.Username}/{config.Password}/{id}";
+        if (!string.IsNullOrEmpty(extension))
+        {
+            uri += $".{extension}";
+        }
+
+        return uri;
+    }
+
+    /// <summary>
     /// Gets the media source information for the given Xtream stream.
     /// </summary>
     /// <param name="type">The stream media type.</param>
@@ -498,31 +543,11 @@ public partial class StreamService(IXtreamClient xtreamClient, ILogger<StreamSer
         VideoInfo? videoInfo = null,
         ICollection<AudioInfo>? audioInfoList = null)
     {
-        string prefix = string.Empty;
-        switch (type)
-        {
-            case StreamType.Series:
-                prefix = "/series";
-                break;
-            case StreamType.Vod:
-                prefix = "/movie";
-                break;
-        }
-
         PluginConfiguration config = Plugin.Instance.Configuration;
-        string uri = $"{config.BaseUrl}{prefix}/{config.Username}/{config.Password}/{id}";
-        if (!string.IsNullOrEmpty(extension))
-        {
-            uri += $".{extension}";
-        }
-
-        if (type == StreamType.CatchUp)
-        {
-            string? startString = start?.ToString("yyyy'-'MM'-'dd':'HH'-'mm", CultureInfo.InvariantCulture);
-            uri = $"{config.BaseUrl}/streaming/timeshift.php?username={config.Username}&password={config.Password}&stream={id}&start={startString}&duration={durationMinutes}";
-        }
-
         bool isLive = type == StreamType.Live;
+        string uri = config.UseWarp && !restream
+            ? relayService.GetStreamUrl(type, id, extension, start, durationMinutes)
+            : BuildStreamUrl(config, type, id, extension, start, durationMinutes);
 
         List<MediaStream> mediaStreams =
         [

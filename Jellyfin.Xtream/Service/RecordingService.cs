@@ -58,11 +58,13 @@ public sealed class RecordingService : IDisposable
     private static readonly TimeSpan SlotRetryInterval = TimeSpan.FromSeconds(5);
 
     private static readonly TimeSpan SlotWaitGrace = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan ResponseHeaderTimeout = TimeSpan.FromSeconds(30);
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
     private static readonly HttpStatusCode[] _redirects =
     [
+        HttpStatusCode.MultipleChoices,
         HttpStatusCode.Moved,
         HttpStatusCode.MovedPermanently,
         HttpStatusCode.PermanentRedirect,
@@ -70,7 +72,7 @@ public sealed class RecordingService : IDisposable
     ];
 
     private readonly ILogger<RecordingService> _logger;
-    private readonly IHttpClientFactory _httpClientFactory;
+    private readonly XtreamHttpClientProvider _httpClientProvider;
     private readonly IConfigurationManager _configurationManager;
     private readonly ILibraryManager _libraryManager;
     private readonly ILibraryMonitor _libraryMonitor;
@@ -91,7 +93,7 @@ public sealed class RecordingService : IDisposable
     /// Initializes a new instance of the <see cref="RecordingService"/> class.
     /// </summary>
     /// <param name="logger">Instance of the <see cref="ILogger{RecordingService}"/> interface.</param>
-    /// <param name="httpClientFactory">Instance of the <see cref="IHttpClientFactory"/> interface.</param>
+    /// <param name="httpClientProvider">Instance of the <see cref="XtreamHttpClientProvider"/> class.</param>
     /// <param name="configurationManager">Instance of the <see cref="IConfigurationManager"/> interface.</param>
     /// <param name="libraryManager">Instance of the <see cref="ILibraryManager"/> interface.</param>
     /// <param name="libraryMonitor">Instance of the <see cref="ILibraryMonitor"/> interface.</param>
@@ -99,7 +101,7 @@ public sealed class RecordingService : IDisposable
     /// <param name="fileSystem">Instance of the <see cref="IFileSystem"/> interface.</param>
     public RecordingService(
         ILogger<RecordingService> logger,
-        IHttpClientFactory httpClientFactory,
+        XtreamHttpClientProvider httpClientProvider,
         IConfigurationManager configurationManager,
         ILibraryManager libraryManager,
         ILibraryMonitor libraryMonitor,
@@ -107,7 +109,7 @@ public sealed class RecordingService : IDisposable
         IFileSystem fileSystem)
     {
         _logger = logger;
-        _httpClientFactory = httpClientFactory;
+        _httpClientProvider = httpClientProvider;
         _configurationManager = configurationManager;
         _libraryManager = libraryManager;
         _libraryMonitor = libraryMonitor;
@@ -126,7 +128,7 @@ public sealed class RecordingService : IDisposable
         string dataPath)
     {
         _logger = logger;
-        _httpClientFactory = null!;
+        _httpClientProvider = null!;
         _configurationManager = null!;
         _libraryManager = null!;
         _libraryMonitor = null!;
@@ -976,10 +978,10 @@ public sealed class RecordingService : IDisposable
                 return;
             }
 
-            MediaSourceInfo mediaSource;
+            string url;
             try
             {
-                mediaSource = Plugin.Instance.StreamService.GetMediaSourceInfo(StreamType.Live, streamId);
+                url = StreamService.BuildStreamUrl(Plugin.Instance.Configuration, StreamType.Live, streamId);
             }
             catch (Exception ex)
             {
@@ -987,7 +989,6 @@ public sealed class RecordingService : IDisposable
                 return;
             }
 
-            string url = mediaSource.Path;
             IDisposable? slot;
             try
             {
@@ -1206,7 +1207,7 @@ public sealed class RecordingService : IDisposable
     }
 
     private static bool IsUpstreamStreamError(Exception ex, CancellationToken token)
-        => ex is HttpRequestException or IOException
+        => ex is HttpRequestException or IOException or InvalidDataException or WarpUnavailableException or ObjectDisposedException
             || (ex is OperationCanceledException && !token.IsCancellationRequested);
 
     internal async Task TryAlignAndFlushOutputAsync(Stream output, string targetFile)
@@ -1236,12 +1237,14 @@ public sealed class RecordingService : IDisposable
 
     private async Task CopyLiveStreamAsync(string url, string targetFile, Stream output, CancellationToken cancellationToken)
     {
-        HttpClient client = _httpClientFactory.CreateClient(NamedClient.Default);
         HttpResponseMessage? response = null;
         try
         {
+            HttpClient client = _httpClientProvider.GetClient();
+            using CancellationTokenSource headerTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            headerTimeout.CancelAfter(ResponseHeaderTimeout);
             response = await client
-                .GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+                .GetAsync(url, HttpCompletionOption.ResponseHeadersRead, headerTimeout.Token)
                 .ConfigureAwait(false);
 
             // Handle a manual redirect in the case of a HTTPS to HTTP downgrade (same as Restream).
@@ -1249,8 +1252,9 @@ public sealed class RecordingService : IDisposable
             {
                 Uri location = response.Headers.Location;
                 response.Dispose();
+                client = _httpClientProvider.GetClient();
                 response = await client
-                    .GetAsync(location, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+                    .GetAsync(location, HttpCompletionOption.ResponseHeadersRead, headerTimeout.Token)
                     .ConfigureAwait(false);
             }
 

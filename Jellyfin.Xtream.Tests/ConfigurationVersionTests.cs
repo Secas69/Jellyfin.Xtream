@@ -31,6 +31,12 @@ public class ConfigurationVersionTests
     };
 
     [Fact]
+    public void UseWarp_DefaultsToFalse()
+    {
+        Assert.False(new PluginConfiguration().UseWarp);
+    }
+
+    [Fact]
     public void ComputeConfigurationVersion_IsStableAcrossInstances()
     {
         // Two equivalent instances stand in for the same configuration across a restart.
@@ -64,6 +70,9 @@ public class ConfigurationVersionTests
         PluginConfiguration visibility = Base();
         visibility.IsSeriesVisible = true;
 
+        PluginConfiguration warp = Base();
+        warp.UseWarp = true;
+
         PluginConfiguration series = Base();
         series.Series.Add(5, new System.Collections.Generic.HashSet<int> { 1, 2 });
 
@@ -74,6 +83,7 @@ public class ConfigurationVersionTests
             { "Password", password },
             { "UserAgent", userAgent },
             { "IsSeriesVisible", visibility },
+            { "UseWarp", warp },
             { "Series", series },
         };
     }
